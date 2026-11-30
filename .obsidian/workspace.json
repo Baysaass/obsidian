@@ -172,7 +172,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -187,8 +187,8 @@
             "state": {
               "type": "calendar",
               "state": {},
-              "icon": "lucide-ghost",
-              "title": "calendar"
+              "icon": "calendar-with-checkmark",
+              "title": "Calendar"
             }
           },
           {
@@ -197,8 +197,8 @@
             "state": {
               "type": "copilot-agent-chat-view",
               "state": {},
-              "icon": "lucide-ghost",
-              "title": "copilot-agent-chat-view"
+              "icon": "copilot-agent",
+              "title": "Copilot Chat"
             }
           },
           {
@@ -207,8 +207,8 @@
             "state": {
               "type": "advanced-tables-toolbar",
               "state": {},
-              "icon": "lucide-ghost",
-              "title": "advanced-tables-toolbar"
+              "icon": "spreadsheet",
+              "title": "Advanced Tables"
             }
           },
           {
@@ -222,7 +222,7 @@
             }
           }
         ],
-        "currentTab": 8
+        "currentTab": 5
       }
     ],
     "direction": "horizontal",
@@ -247,8 +247,10 @@
   },
   "active": "9eae43e531f914ea",
   "lastOpenFiles": [
-    "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
+    "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
     "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
     "MY_OS_Vault/04 - TASKS/Monthly & Weekly Action Tasks (2026.12–2027).md",
     "MY_OS_Vault/06 - RESOURCES/AI Prompts.md",
@@ -273,8 +275,6 @@
     "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/B2B Loyalty Program Margin & Cashback Economics.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/Grand Slam Irresistible Offer & 12-Month AARRR Growth Framework.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/AI Influencer & Persona Content Marketing Framework.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/B2B Content Strategy Matrix (TOFU, MOFU, BOFU).md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/B2B Co-Marketing & Reels Production Framework (Spotlight & Sell-Through).md",
     "Untitled.canvas",
     "copilot/copilot-conversations",
     "copilot/skills/json-canvas/LICENSE",
