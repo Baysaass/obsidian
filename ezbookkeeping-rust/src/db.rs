@@ -1,6 +1,6 @@
 use crate::models::{
-    CreateTransactionReq, FamilyAccount, FamilyMember, FamilyState, FamilyTransaction,
-    ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal,
+    CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember, FamilyState,
+    FamilyTransaction, ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal,
 };
 use rusqlite::{params, Connection, Result};
 
@@ -60,12 +60,33 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             label TEXT NOT NULL,
             done INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS categories (
+            id TEXT PRIMARY KEY,
+            parent_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            cat_type INTEGER NOT NULL,
+            icon TEXT NOT NULL DEFAULT '1',
+            icon_type INTEGER NOT NULL DEFAULT 1,
+            color TEXT NOT NULL DEFAULT 'ff9800',
+            comment TEXT NOT NULL DEFAULT '',
+            display_order INTEGER NOT NULL DEFAULT 1,
+            visible INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE IF NOT EXISTS merchant_rules (
+            keyword TEXT PRIMARY KEY,
+            category_name TEXT NOT NULL,
+            tx_type TEXT NOT NULL
+        );
         ",
     )?;
 
     let count: i64 = conn.query_row("SELECT COUNT(*) FROM members", [], |r| r.get(0))?;
     if count == 0 {
         seed_defaults(conn)?;
+    }
+    let cat_count: i64 = conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
+    if cat_count == 0 {
+        seed_default_categories(conn)?;
     }
     Ok(())
 }
@@ -438,4 +459,412 @@ pub fn insert_member(conn: &Connection, name: &str, role: &str) -> Result<String
         params![id, name, role, role_label, "info"],
     )?;
     Ok(id)
+}
+
+fn seed_default_categories(conn: &Connection) -> Result<()> {
+    let defaults = [
+        ("100", "0", "Орлого", 1_i64, "1", "4caf50", 1_i64),
+        ("101", "100", "Үндсэн цалин", 1, "1", "4caf50", 1),
+        ("102", "100", "Гэрээт & Бизнес", 1, "1", "009688", 2),
+        ("103", "100", "Бусад орлого", 1, "1", "8bc34a", 3),
+        ("200", "0", "Өдөр тутмын зардал", 2, "1", "ff9800", 1),
+        ("201", "200", "Хүнс", 2, "1", "ff9800", 1),
+        ("202", "200", "Хүүхэд & Гэр", 2, "1", "2196f3", 2),
+        ("203", "200", "Эрүүл мэнд", 2, "1", "f44336", 3),
+        ("204", "200", "Байр & Коммунал", 2, "1", "9c27b0", 4),
+        ("205", "200", "Тээвэр & Машин", 2, "1", "607d8b", 5),
+        ("206", "200", "AI & Багаж", 2, "1", "3f51b5", 6),
+        ("300", "0", "Шилжүүлэг", 3, "1", "607d8b", 1),
+        ("301", "300", "Данс хооронд", 3, "1", "607d8b", 1),
+    ];
+    for (id, parent_id, name, cat_type, icon, color, display_order) in defaults {
+        conn.execute(
+            "INSERT OR IGNORE INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
+             VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, '', ?7, 1)",
+            params![id, parent_id, name, cat_type, icon, color, display_order],
+        )?;
+    }
+    Ok(())
+}
+
+pub fn list_categories(conn: &Connection) -> Result<Vec<CategoryItem>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible
+         FROM categories ORDER BY cat_type ASC, display_order ASC, CAST(id AS INTEGER) ASC",
+    )?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(CategoryItem {
+                id: r.get(0)?,
+                parent_id: r.get(1)?,
+                name: r.get(2)?,
+                cat_type: r.get(3)?,
+                icon: r.get(4)?,
+                icon_type: r.get(5)?,
+                color: r.get(6)?,
+                comment: r.get(7)?,
+                display_order: r.get(8)?,
+                visible: r.get::<_, i64>(9)? != 0,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
+pub fn insert_category(
+    conn: &Connection,
+    cat_type: i64,
+    parent_id: &str,
+    name: &str,
+    icon: &str,
+    color: &str,
+    comment: &str,
+) -> Result<CategoryItem> {
+    let resolved_parent = if parent_id.is_empty() || parent_id == "0" {
+        "0".to_string()
+    } else {
+        parent_id.to_string()
+    };
+    let max_id: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 1000) FROM categories",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(1000);
+    let next_id = (max_id.max(1000) + 1).to_string();
+    let max_order: i64 = conn
+        .query_row(
+            "SELECT COALESCE(MAX(display_order), 0) FROM categories WHERE cat_type = ?1 AND parent_id = ?2",
+            params![cat_type, resolved_parent],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    let order = max_order + 1;
+    let icon_val = if icon.is_empty() { "1" } else { icon };
+    let color_val = if color.is_empty() { "ff9800" } else { color };
+
+    conn.execute(
+        "INSERT INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
+         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?8, 1)",
+        params![next_id, resolved_parent, name, cat_type, icon_val, color_val, comment, order],
+    )?;
+
+    Ok(CategoryItem {
+        id: next_id,
+        parent_id: resolved_parent,
+        name: name.to_string(),
+        cat_type,
+        icon: icon_val.to_string(),
+        icon_type: 1,
+        color: color_val.to_string(),
+        comment: comment.to_string(),
+        display_order: order,
+        visible: true,
+    })
+}
+
+pub fn update_category(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    icon: &str,
+    color: &str,
+    comment: &str,
+    visible: bool,
+) -> Result<Option<CategoryItem>> {
+    let old_name: Option<String> = conn
+        .query_row(
+            "SELECT name FROM categories WHERE id = ?1",
+            params![id],
+            |r| r.get(0),
+        )
+        .ok();
+    let Some(old_name) = old_name else {
+        return Ok(None);
+    };
+
+    conn.execute(
+        "UPDATE categories SET name = ?1, icon = ?2, color = ?3, comment = ?4, visible = ?5 WHERE id = ?6",
+        params![name, icon, color, comment, i64::from(visible), id],
+    )?;
+
+    if old_name != name {
+        conn.execute(
+            "UPDATE transactions SET category = ?1 WHERE category = ?2",
+            params![name, old_name],
+        )?;
+        conn.execute(
+            "UPDATE merchant_rules SET category_name = ?1 WHERE category_name = ?2",
+            params![name, old_name],
+        )?;
+    }
+
+    let item = conn.query_row(
+        "SELECT id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible
+         FROM categories WHERE id = ?1",
+        params![id],
+        |r| {
+            Ok(CategoryItem {
+                id: r.get(0)?,
+                parent_id: r.get(1)?,
+                name: r.get(2)?,
+                cat_type: r.get(3)?,
+                icon: r.get(4)?,
+                icon_type: r.get(5)?,
+                color: r.get(6)?,
+                comment: r.get(7)?,
+                display_order: r.get(8)?,
+                visible: r.get::<_, i64>(9)? != 0,
+            })
+        },
+    )?;
+    Ok(Some(item))
+}
+
+pub fn delete_category(conn: &Connection, id: &str) -> Result<bool> {
+    let affected = conn.execute("DELETE FROM categories WHERE id = ?1", params![id])?;
+    Ok(affected > 0)
+}
+
+pub fn category_name_by_id_db(conn: &Connection, cat_id: &str) -> String {
+    conn.query_row(
+        "SELECT name FROM categories WHERE id = ?1",
+        params![cat_id],
+        |r| r.get::<_, String>(0),
+    )
+    .unwrap_or_else(|_| "Хүнс".to_string())
+}
+
+pub fn category_id_by_name_db(conn: &Connection, name: &str, tx_type: &str) -> String {
+    if let Ok(id) = conn.query_row(
+        "SELECT id FROM categories WHERE name = ?1 ORDER BY CASE WHEN parent_id = '0' THEN 1 ELSE 0 END ASC LIMIT 1",
+        params![name],
+        |r| r.get::<_, String>(0),
+    ) {
+        return id;
+    }
+    if tx_type == "income" {
+        "101".to_string()
+    } else {
+        "201".to_string()
+    }
+}
+
+pub fn update_transaction(conn: &Connection, id: i64, req: &CreateTransactionReq) -> Result<bool> {
+    let old: Option<(String, i64, String)> = conn
+        .query_row(
+            "SELECT tx_type, amount, account_id FROM transactions WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .ok();
+    let Some((old_type, old_amount, old_acc)) = old else {
+        return Ok(false);
+    };
+
+    let old_delta = if old_type == "income" {
+        old_amount
+    } else {
+        -old_amount
+    };
+    conn.execute(
+        "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
+        params![old_delta, old_acc],
+    )?;
+
+    let items_json = serde_json::to_string(&req.items).unwrap_or_else(|_| "[]".to_string());
+    conn.execute(
+        "UPDATE transactions
+         SET date = ?1, member_id = ?2, tx_type = ?3, amount = ?4, merchant = ?5, category = ?6, account_id = ?7, source = ?8, reimbursable = ?9, ndsh = ?10, items_json = ?11
+         WHERE id = ?12",
+        params![
+            req.date,
+            req.member_id,
+            req.tx_type,
+            req.amount,
+            req.merchant,
+            req.category,
+            req.account_id,
+            req.source,
+            i64::from(req.reimbursable),
+            i64::from(req.ndsh),
+            items_json,
+            id
+        ],
+    )?;
+
+    let new_delta = if req.tx_type == "income" {
+        req.amount
+    } else {
+        -req.amount
+    };
+    conn.execute(
+        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
+        params![new_delta, req.account_id],
+    )?;
+    Ok(true)
+}
+
+pub fn normalize_merchant_keyword(merchant: &str) -> String {
+    let mut cleaned = merchant.to_string();
+    for tag in ["[Сар бүр]", "[сар бүр]"] {
+        cleaned = cleaned.replace(tag, " ");
+    }
+    if let Some(idx) = cleaned.find("[Данс:") {
+        cleaned.truncate(idx);
+    }
+
+    let noise = [
+        "qpay",
+        "pos",
+        "atm",
+        "eb",
+        "internet",
+        "khanbank",
+        "хаан",
+        "шилжүүлэг",
+        "төлбөр",
+    ];
+
+    let words: Vec<String> = cleaned
+        .split_whitespace()
+        .map(|w| {
+            w.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase()
+        })
+        .filter(|w| {
+            if w.is_empty() || w.chars().count() < 2 {
+                return false;
+            }
+            if noise.contains(&w.as_str()) {
+                return false;
+            }
+            let digit_count = w.chars().filter(|c| c.is_ascii_digit()).count();
+            if digit_count == w.chars().count() || digit_count >= 4 {
+                return false;
+            }
+            true
+        })
+        .collect();
+
+    if words.is_empty() {
+        cleaned.trim().to_lowercase()
+    } else {
+        words.join(" ")
+    }
+}
+
+fn merchant_matches_keyword(merchant: &str, keyword: &str) -> bool {
+    if keyword.is_empty() {
+        return false;
+    }
+    let norm = normalize_merchant_keyword(merchant);
+    norm == keyword || merchant.to_lowercase().contains(keyword)
+}
+
+pub fn find_similar_transactions(
+    conn: &Connection,
+    merchant: &str,
+    target_category: &str,
+    exclude_id: Option<i64>,
+) -> Result<(String, Vec<i64>, String)> {
+    let keyword = normalize_merchant_keyword(merchant);
+    if keyword.chars().count() < 3 {
+        return Ok((keyword, Vec::new(), String::new()));
+    }
+
+    let mut stmt = conn.prepare("SELECT id, merchant, category FROM transactions")?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut ids = Vec::new();
+    let mut sample = String::new();
+    for (id, m, cat) in rows {
+        if Some(id) == exclude_id {
+            continue;
+        }
+        if cat == target_category {
+            continue;
+        }
+        if merchant_matches_keyword(&m, &keyword) {
+            if sample.is_empty() {
+                sample = m;
+            }
+            ids.push(id);
+        }
+    }
+    Ok((keyword, ids, sample))
+}
+
+pub fn merge_similar_transactions_category(
+    conn: &Connection,
+    merchant: &str,
+    target_category: &str,
+    tx_type: &str,
+) -> Result<(String, usize)> {
+    let keyword = normalize_merchant_keyword(merchant);
+    if keyword.chars().count() < 3 {
+        return Ok((keyword, 0));
+    }
+
+    let mut stmt = conn.prepare("SELECT id, merchant, category FROM transactions")?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
+    let mut updated = 0usize;
+    for (id, m, cat) in rows {
+        if cat != target_category && merchant_matches_keyword(&m, &keyword) {
+            conn.execute(
+                "UPDATE transactions SET category = ?1 WHERE id = ?2",
+                params![target_category, id],
+            )?;
+            updated += 1;
+        }
+    }
+
+    conn.execute(
+        "INSERT INTO merchant_rules (keyword, category_name, tx_type)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(keyword) DO UPDATE SET category_name = excluded.category_name, tx_type = excluded.tx_type",
+        params![keyword, target_category, tx_type],
+    )?;
+
+    Ok((keyword, updated))
+}
+
+pub fn lookup_merchant_rule(conn: &Connection, merchant: &str) -> Option<(String, String)> {
+    let mut stmt = conn
+        .prepare("SELECT keyword, category_name, tx_type FROM merchant_rules")
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+        .ok()?;
+    for row in rows.flatten() {
+        let (kw, cat_name, tx_type) = row;
+        if merchant_matches_keyword(merchant, &kw) {
+            return Some((cat_name, tx_type));
+        }
+    }
+    None
 }

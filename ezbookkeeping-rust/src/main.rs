@@ -174,64 +174,171 @@ async fn v1_accounts_add(
     .into_response()
 }
 
-fn sub_cat(id: &str, parent_id: &str, name: &str, cat_type: i32, color: &str, order: i32) -> Value {
-    json!({
-        "id": id,
-        "name": name,
-        "parentId": parent_id,
-        "type": cat_type,
-        "icon": "1",
-        "iconType": 1,
-        "color": color,
-        "comment": "",
-        "displayOrder": order,
-        "visible": true
-    })
+fn cat_to_json(c: &models::CategoryItem, subs: Vec<Value>) -> Value {
+    let mut obj = json!({
+        "id": c.id,
+        "name": c.name,
+        "parentId": c.parent_id,
+        "type": c.cat_type,
+        "icon": c.icon,
+        "iconType": c.icon_type,
+        "color": c.color,
+        "comment": c.comment,
+        "displayOrder": c.display_order,
+        "visible": c.visible,
+        "hidden": !c.visible
+    });
+    if c.parent_id == "0" {
+        obj.as_object_mut()
+            .unwrap()
+            .insert("subCategories".to_string(), Value::Array(subs));
+    }
+    obj
 }
 
-async fn v1_categories_list() -> impl IntoResponse {
+async fn v1_categories_list(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let all = db::list_categories(&conn).unwrap_or_default();
+    let mut grouped = serde_json::Map::new();
+    for cat_type in [1_i64, 2, 3] {
+        let parents: Vec<&models::CategoryItem> = all
+            .iter()
+            .filter(|c| c.cat_type == cat_type && c.parent_id == "0")
+            .collect();
+        let arr: Vec<Value> = parents
+            .into_iter()
+            .map(|p| {
+                let subs: Vec<Value> = all
+                    .iter()
+                    .filter(|c| c.cat_type == cat_type && c.parent_id == p.id)
+                    .map(|s| cat_to_json(s, vec![]))
+                    .collect();
+                cat_to_json(p, subs)
+            })
+            .collect();
+        grouped.insert(cat_type.to_string(), Value::Array(arr));
+    }
     Json(json!({
         "success": true,
-        "result": {
-            "1": [
-                {
-                    "id": "100", "name": "Орлого", "parentId": "0", "type": 1,
-                    "icon": "1", "iconType": 1, "color": "4caf50", "comment": "",
-                    "displayOrder": 1, "visible": true,
-                    "subCategories": [
-                        sub_cat("101", "100", "Үндсэн цалин", 1, "4caf50", 1),
-                        sub_cat("102", "100", "Гэрээт & Бизнес", 1, "009688", 2),
-                        sub_cat("103", "100", "Бусад орлого", 1, "8bc34a", 3)
-                    ]
-                }
-            ],
-            "2": [
-                {
-                    "id": "200", "name": "Өдөр тутмын зардал", "parentId": "0", "type": 2,
-                    "icon": "1", "iconType": 1, "color": "ff9800", "comment": "",
-                    "displayOrder": 1, "visible": true,
-                    "subCategories": [
-                        sub_cat("201", "200", "Хүнс", 2, "ff9800", 1),
-                        sub_cat("202", "200", "Хүүхэд & Гэр", 2, "2196f3", 2),
-                        sub_cat("203", "200", "Эрүүл мэнд", 2, "f44336", 3),
-                        sub_cat("204", "200", "Байр & Коммунал", 2, "9c27b0", 4),
-                        sub_cat("205", "200", "Тээвэр & Машин", 2, "607d8b", 5),
-                        sub_cat("206", "200", "AI & Багаж", 2, "3f51b5", 6)
-                    ]
-                }
-            ],
-            "3": [
-                {
-                    "id": "300", "name": "Шилжүүлэг", "parentId": "0", "type": 3,
-                    "icon": "1", "iconType": 1, "color": "607d8b", "comment": "",
-                    "displayOrder": 1, "visible": true,
-                    "subCategories": [
-                        sub_cat("301", "300", "Данс хооронд", 3, "607d8b", 1)
-                    ]
-                }
-            ]
-        }
+        "result": Value::Object(grouped)
     }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1CategoryAddReq {
+    #[serde(rename = "type")]
+    cat_type: i64,
+    #[serde(default)]
+    parent_id: String,
+    name: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    color: String,
+    #[serde(default)]
+    comment: String,
+}
+
+async fn v1_categories_add(
+    State(state): State<AppState>,
+    Json(req): Json<V1CategoryAddReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::insert_category(
+        &conn,
+        req.cat_type,
+        &req.parent_id,
+        req.name.trim(),
+        &req.icon,
+        &req.color,
+        &req.comment,
+    ) {
+        Ok(cat) => Json(json!({ "success": true, "result": cat_to_json(&cat, vec![]) })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "errorMessage": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1CategoryModifyReq {
+    id: String,
+    name: String,
+    #[serde(default)]
+    icon: String,
+    #[serde(default)]
+    color: String,
+    #[serde(default)]
+    comment: String,
+    #[serde(default)]
+    hidden: bool,
+}
+
+async fn v1_categories_modify(
+    State(state): State<AppState>,
+    Json(req): Json<V1CategoryModifyReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::update_category(
+        &conn,
+        &req.id,
+        req.name.trim(),
+        &req.icon,
+        &req.color,
+        &req.comment,
+        !req.hidden,
+    ) {
+        Ok(Some(cat)) => {
+            Json(json!({ "success": true, "result": cat_to_json(&cat, vec![]) })).into_response()
+        }
+        Ok(None) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "success": false, "errorMessage": "Category not found" })),
+        )
+            .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "errorMessage": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct V1CategoryDeleteReq {
+    id: String,
+}
+
+async fn v1_categories_delete(
+    State(state): State<AppState>,
+    Json(req): Json<V1CategoryDeleteReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::delete_category(&conn, &req.id) {
+        Ok(ok) => Json(json!({ "success": true, "result": ok })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "errorMessage": e.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 async fn v1_tags_list() -> impl IntoResponse {
@@ -244,42 +351,6 @@ async fn v1_tag_groups_list() -> impl IntoResponse {
 
 async fn v1_templates_list() -> impl IntoResponse {
     Json(json!({ "success": true, "result": [] }))
-}
-
-fn category_name_by_id(cat_id: &str) -> &'static str {
-    match cat_id {
-        "101" => "Үндсэн цалин",
-        "102" => "Гэрээт & Бизнес",
-        "103" => "Бусад орлого",
-        "201" => "Хүнс",
-        "202" => "Хүүхэд & Гэр",
-        "203" => "Эрүүл мэнд",
-        "204" => "Байр & Коммунал",
-        "205" => "Тээвэр & Машин",
-        "206" => "AI & Багаж",
-        "301" => "Шилжүүлэг",
-        _ => "Хүнс",
-    }
-}
-
-fn category_id_by_name(name: &str, tx_type: &str) -> &'static str {
-    match name {
-        "Үндсэн цалин" => "101",
-        "Гэрээт & Бизнес" => "102",
-        "Хүнс" => "201",
-        "Хүүхэд & Гэр" => "202",
-        "Эрүүл мэнд" => "203",
-        "Байр & Коммунал" => "204",
-        "Тээвэр & Машин" => "205",
-        "AI & Багаж" => "206",
-        _ => {
-            if tx_type == "income" {
-                "101"
-            } else {
-                "201"
-            }
-        }
-    }
 }
 
 fn account_id_from_v1(v1_id: &str) -> &'static str {
@@ -300,14 +371,17 @@ fn v1_id_from_account(acc_id: &str) -> &'static str {
     }
 }
 
-fn tx_to_v1_json(t: &models::FamilyTransaction) -> Value {
+fn tx_to_v1_json(conn: &rusqlite::Connection, t: &models::FamilyTransaction) -> Value {
     let v1_type = if t.tx_type == "income" { 2 } else { 3 };
-    let cat_id = category_id_by_name(&t.category, &t.tx_type);
+    let cat_id = db::category_id_by_name_db(conn, &t.category, &t.tx_type);
     let acc_id = v1_id_from_account(&t.account_id);
-    let unix_ts = 1796112000 + t.id;
+    let parts: Vec<&str> = t.date.split(' ').collect();
+    let d_part = parts.first().copied().unwrap_or("2026-12-01");
+    let t_part = parts.get(1).copied().unwrap_or("12:00");
+    let unix_ts = parse_ymd_hm_to_unix(d_part, t_part);
     json!({
         "id": t.id.to_string(),
-        "timeSequenceId": (unix_ts * 1000).to_string(),
+        "timeSequenceId": (unix_ts * 1000 + (t.id % 1000)).to_string(),
         "type": v1_type,
         "categoryId": cat_id,
         "time": unix_ts,
@@ -329,7 +403,11 @@ async fn v1_transactions_list(State(state): State<AppState>) -> impl IntoRespons
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
     let items = match db::get_full_state(&conn) {
-        Ok(s) => s.transactions.iter().map(tx_to_v1_json).collect::<Vec<_>>(),
+        Ok(s) => s
+            .transactions
+            .iter()
+            .map(|t| tx_to_v1_json(&conn, t))
+            .collect::<Vec<_>>(),
         Err(_) => vec![],
     };
     Json(json!({
@@ -349,7 +427,11 @@ async fn v1_transactions_list_all(State(state): State<AppState>) -> impl IntoRes
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
     let items = match db::get_full_state(&conn) {
-        Ok(s) => s.transactions.iter().map(tx_to_v1_json).collect::<Vec<_>>(),
+        Ok(s) => s
+            .transactions
+            .iter()
+            .map(|t| tx_to_v1_json(&conn, t))
+            .collect::<Vec<_>>(),
         Err(_) => vec![],
     };
     Json(json!({ "success": true, "result": items })).into_response()
@@ -371,7 +453,8 @@ async fn v1_transactions_get(
     let target_id: i64 = q.id.parse().unwrap_or(0);
     if let Ok(s) = db::get_full_state(&conn) {
         if let Some(tx) = s.transactions.iter().find(|t| t.id == target_id) {
-            return Json(json!({ "success": true, "result": tx_to_v1_json(tx) })).into_response();
+            return Json(json!({ "success": true, "result": tx_to_v1_json(&conn, tx) }))
+                .into_response();
         }
     }
     (
@@ -384,16 +467,43 @@ async fn v1_transactions_get(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct V1TransactionCreateReq {
+    #[serde(default)]
+    id: String,
     #[serde(rename = "type")]
     tx_type: i32,
     #[serde(default)]
     category_id: String,
+    #[serde(default)]
+    time: i64,
     #[serde(default)]
     source_account_id: String,
     #[serde(default)]
     source_amount: i64,
     #[serde(default)]
     comment: String,
+}
+
+fn unix_to_ymd_hm(unix_ts: i64) -> String {
+    if unix_ts <= 0 {
+        return "2026-12-01 12:00".to_string();
+    }
+    let local = unix_ts + 8 * 3600;
+    let days = local.div_euclid(86400);
+    let secs = local.rem_euclid(86400);
+    let hh = secs / 3600;
+    let mm = (secs % 3600) / 60;
+    // Howard Hinnant civil_from_days
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    let y_final = y + i64::from(m <= 2);
+    format!("{y_final:04}-{m:02}-{d:02} {hh:02}:{mm:02}")
 }
 
 async fn v1_transactions_add(
@@ -411,7 +521,7 @@ async fn v1_transactions_add(
         "expense".to_string()
     };
     let amount = (req.source_amount / 100).max(0);
-    let category = category_name_by_id(&req.category_id).to_string();
+    let category = db::category_name_by_id_db(&conn, &req.category_id);
     let account_id = account_id_from_v1(&req.source_account_id).to_string();
     let merchant = if req.comment.trim().is_empty() {
         category.clone()
@@ -420,7 +530,7 @@ async fn v1_transactions_add(
     };
 
     let create_req = CreateTransactionReq {
-        date: "2026-12-01".to_string(),
+        date: unix_to_ymd_hm(req.time),
         member_id: "baysaa".to_string(),
         tx_type: tx_type_str.clone(),
         amount,
@@ -449,8 +559,77 @@ async fn v1_transactions_add(
                 ndsh: false,
                 items: vec![],
             };
-            Json(json!({ "success": true, "result": tx_to_v1_json(&tx) })).into_response()
+            Json(json!({ "success": true, "result": tx_to_v1_json(&conn, &tx) })).into_response()
         }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "errorMessage": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn v1_transactions_modify(
+    State(state): State<AppState>,
+    Json(req): Json<V1TransactionCreateReq>,
+) -> impl IntoResponse {
+    let tx_id: i64 = match req.id.parse() {
+        Ok(v) if v > 0 => v,
+        _ => return v1_transactions_add(State(state), Json(req)).await.into_response(),
+    };
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let tx_type_str = if req.tx_type == 2 {
+        "income".to_string()
+    } else {
+        "expense".to_string()
+    };
+    let amount = (req.source_amount / 100).max(0);
+    let category = db::category_name_by_id_db(&conn, &req.category_id);
+    let account_id = account_id_from_v1(&req.source_account_id).to_string();
+    let merchant = if req.comment.trim().is_empty() {
+        category.clone()
+    } else {
+        req.comment.trim().to_string()
+    };
+    let update_req = CreateTransactionReq {
+        date: unix_to_ymd_hm(req.time),
+        member_id: "baysaa".to_string(),
+        tx_type: tx_type_str.clone(),
+        amount,
+        merchant: merchant.clone(),
+        category: category.clone(),
+        account_id: account_id.clone(),
+        source: "ezBookkeeping".to_string(),
+        reimbursable: false,
+        ndsh: category == "Үндсэн цалин",
+        items: vec![],
+    };
+    match db::update_transaction(&conn, tx_id, &update_req) {
+        Ok(true) => {
+            let tx = models::FamilyTransaction {
+                id: tx_id,
+                date: update_req.date,
+                member_id: update_req.member_id,
+                tx_type: tx_type_str,
+                amount,
+                merchant,
+                category,
+                account_id,
+                source: "ezBookkeeping".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            };
+            Json(json!({ "success": true, "result": tx_to_v1_json(&conn, &tx) })).into_response()
+        }
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "success": false, "errorMessage": "Transaction not found" })),
+        )
+            .into_response(),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "success": false, "errorMessage": e.to_string() })),
@@ -735,16 +914,17 @@ async fn v1_parse_import(
         Ok(resp) if resp.status().is_success() => {
             let parsed: Value = resp.json().await.unwrap_or_else(|_| json!({}));
             let items_arr = parsed["items"].as_array().cloned().unwrap_or_default();
+            let conn = state.db.lock().ok();
             let mapped = items_arr
                 .into_iter()
                 .map(|it| {
                     let tx_type_str = it["tx_type"].as_str().unwrap_or("expense");
-                    let v1_type = if tx_type_str == "income" { 2 } else { 3 };
+                    let mut v1_type = if tx_type_str == "income" { 2 } else { 3 };
                     let date = it["date"].as_str().unwrap_or("2026-12-01");
                     let time_str = it["time"].as_str().unwrap_or("12:00");
                     let unix_ts = parse_ymd_hm_to_unix(date, time_str);
-                    let cat_id = it["category_id"].as_str().unwrap_or("201");
-                    let cat_name = it["category_name"].as_str().unwrap_or("Хүнс");
+                    let mut cat_id = it["category_id"].as_str().unwrap_or("201").to_string();
+                    let mut cat_name = it["category_name"].as_str().unwrap_or("Хүнс").to_string();
                     let acc_id = it["account_id"].as_str().unwrap_or("1");
                     let acc_name = it["account_name"]
                         .as_str()
@@ -757,6 +937,13 @@ async fn v1_parse_import(
                     } else {
                         format!("{raw_comment} [Данс: {cp_acct}]")
                     };
+                    if let Some(ref c) = conn {
+                        if let Some((rule_cat, rule_type)) = db::lookup_merchant_rule(c, &comment) {
+                            cat_name = rule_cat.clone();
+                            cat_id = db::category_id_by_name_db(c, &rule_cat, &rule_type);
+                            v1_type = if rule_type == "income" { 2 } else { 3 };
+                        }
+                    }
                     json!({
                         "type": v1_type,
                         "categoryId": cat_id,
@@ -822,7 +1009,7 @@ async fn v1_import_transactions(
             "expense".to_string()
         };
         let amount = (t.source_amount / 100).max(0);
-        let category = category_name_by_id(&t.category_id).to_string();
+        let category = db::category_name_by_id_db(&conn, &t.category_id);
         let account_id = account_id_from_v1(&t.source_account_id).to_string();
         let merchant = if t.comment.trim().is_empty() {
             category.clone()
@@ -830,8 +1017,21 @@ async fn v1_import_transactions(
             t.comment.trim().to_string()
         };
 
+        let date_str = unix_to_ymd_hm(t.time);
+        // Skip duplicates if already imported
+        let exists: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM transactions WHERE date = ?1 AND amount = ?2 AND merchant = ?3",
+                rusqlite::params![date_str, amount, merchant],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists > 0 {
+            continue;
+        }
+
         let create_req = CreateTransactionReq {
-            date: "2026-12-01".to_string(),
+            date: date_str,
             member_id: "baysaa".to_string(),
             tx_type: tx_type_str,
             amount,
@@ -906,7 +1106,7 @@ async fn v1_statistics(State(state): State<AppState>) -> impl IntoResponse {
             .into_iter()
             .map(|t| {
                 json!({
-                    "categoryId": category_id_by_name(&t.category, &t.tx_type),
+                    "categoryId": db::category_id_by_name_db(&conn, &t.category, &t.tx_type),
                     "accountId": v1_id_from_account(&t.account_id),
                     "amount": t.amount * 100
                 })
@@ -1068,6 +1268,80 @@ async fn ocr_parse_handler(
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SimilarTransactionsReq {
+    merchant: String,
+    category_id: String,
+    #[serde(default)]
+    exclude_id: String,
+}
+
+async fn family_similar_transactions(
+    State(state): State<AppState>,
+    Json(req): Json<SimilarTransactionsReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let category_name = db::category_name_by_id_db(&conn, &req.category_id);
+    let exclude_id = req.exclude_id.parse::<i64>().ok();
+    match db::find_similar_transactions(&conn, &req.merchant, &category_name, exclude_id) {
+        Ok((keyword, ids, sample)) => Json(json!({
+            "count": ids.len(),
+            "keyword": keyword,
+            "categoryName": category_name,
+            "sampleMerchant": sample
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MergeCategoryReq {
+    merchant: String,
+    category_id: String,
+    #[serde(default)]
+    tx_type: i32,
+}
+
+async fn family_merge_category(
+    State(state): State<AppState>,
+    Json(req): Json<MergeCategoryReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let category_name = db::category_name_by_id_db(&conn, &req.category_id);
+    let tx_type_str = if req.tx_type == 2 {
+        "income"
+    } else {
+        "expense"
+    };
+    match db::merge_similar_transactions_category(&conn, &req.merchant, &category_name, tx_type_str)
+    {
+        Ok((keyword, updated_count)) => Json(json!({
+            "updatedCount": updated_count,
+            "keyword": keyword,
+            "categoryName": category_name
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
 pub fn build_router(state: AppState, dist_dir: &str) -> Router {
     let desktop_html = ServeFile::new(format!("{dist_dir}/desktop.html"));
     let mobile_html = ServeFile::new(format!("{dist_dir}/mobile.html"));
@@ -1088,6 +1362,18 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route(
             "/api/v1/transaction/categories/list.json",
             get(v1_categories_list),
+        )
+        .route(
+            "/api/v1/transaction/categories/add.json",
+            post(v1_categories_add),
+        )
+        .route(
+            "/api/v1/transaction/categories/modify.json",
+            post(v1_categories_modify),
+        )
+        .route(
+            "/api/v1/transaction/categories/delete.json",
+            post(v1_categories_delete),
         )
         .route("/api/v1/transaction/tags/list.json", get(v1_tags_list))
         .route(
@@ -1111,7 +1397,7 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route("/api/v1/transactions/add.json", post(v1_transactions_add))
         .route(
             "/api/v1/transactions/modify.json",
-            post(v1_transactions_add),
+            post(v1_transactions_modify),
         )
         .route(
             "/api/v1/transactions/delete.json",
@@ -1155,6 +1441,14 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route("/api/family/state", get(get_state))
         .route("/api/family/members", post(create_member_handler))
         .route("/api/family/transactions", post(create_transaction))
+        .route(
+            "/api/family/transactions/similar",
+            post(family_similar_transactions),
+        )
+        .route(
+            "/api/family/transactions/merge_category",
+            post(family_merge_category),
+        )
         .route("/api/family/goals/:id/deposit", post(deposit_goal_handler))
         .route("/api/family/ocr", post(ocr_parse_handler))
         // Bundled Vue 3 UI

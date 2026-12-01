@@ -128,3 +128,19 @@ pub struct CreateMemberReq {
     pub name: String,
     pub role: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryItem {
+    pub id: String,
+    pub parent_id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub cat_type: i64,
+    pub icon: String,
+    pub icon_type: i64,
+    pub color: String,
+    pub comment: String,
+    pub display_order: i64,
+    pub visible: bool,
+}

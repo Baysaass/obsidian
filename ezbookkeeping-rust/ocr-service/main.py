@@ -321,6 +321,22 @@ def parse_khanbank_lines(lines: List[str]) -> List[StatementTxOut]:
 
     if current is not None:
         results.append(current)
+
+    # Detect monthly recurring transactions (appearing in >= 2 distinct YYYY-MM months)
+    month_map: dict[str, set[str]] = {}
+    for tx in results:
+        ym = tx.date[:7]
+        # Normalize key: strip digits/ids from qpay descriptions
+        clean_key = re.sub(r"\b\d{5,}\b", "", tx.comment).strip()[:35].lower()
+        if len(clean_key) >= 4:
+            month_map.setdefault(clean_key, set()).add(ym)
+
+    for tx in results:
+        clean_key = re.sub(r"\b\d{5,}\b", "", tx.comment).strip()[:35].lower()
+        if clean_key in month_map and len(month_map[clean_key]) >= 2:
+            if "[Сар бүр]" not in tx.comment:
+                tx.comment = f"[Сар бүр] {tx.comment}"
+
     return results
 
 
