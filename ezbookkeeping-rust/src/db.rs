@@ -1,8 +1,10 @@
 use crate::models::{
-    CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember, FamilyState,
-    FamilyTransaction, ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal,
+    CashflowForecast, CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember,
+    FamilyState, FamilyTransaction, InsightAlert, InsightsResponse, ProductCatalogEntry,
+    ProductSummary, ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal, UpcomingBillInfo,
 };
 use rusqlite::{params, Connection, Result};
+use std::collections::{BTreeMap, HashMap};
 
 pub fn init_db(conn: &Connection) -> Result<()> {
     conn.execute_batch(
@@ -77,6 +79,20 @@ pub fn init_db(conn: &Connection) -> Result<()> {
             category_name TEXT NOT NULL,
             tx_type TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS product_catalog (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            store_name TEXT NOT NULL,
+            price INTEGER NOT NULL,
+            qty INTEGER NOT NULL DEFAULT 1,
+            purchased_at TEXT NOT NULL
+        );
         ",
     )?;
 
@@ -88,6 +104,11 @@ pub fn init_db(conn: &Connection) -> Result<()> {
     if cat_count == 0 {
         seed_default_categories(conn)?;
     }
+    conn.execute(
+        "INSERT OR IGNORE INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
+         VALUES ('207', '200', 'Банкны шимтгэл & Хураамж', 2, '1', 1, '795548', '', 7, 1)",
+        [],
+    )?;
     Ok(())
 }
 
@@ -430,6 +451,9 @@ pub fn insert_transaction(conn: &Connection, req: &CreateTransactionReq) -> Resu
         "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
         params![delta, req.account_id],
     )?;
+    if !req.items.is_empty() {
+        let _ = record_catalog_items(conn, &req.merchant, &req.date, &req.items);
+    }
     Ok(id)
 }
 
@@ -741,10 +765,7 @@ pub fn normalize_merchant_keyword(merchant: &str) -> String {
                 return false;
             }
             let digit_count = w.chars().filter(|c| c.is_ascii_digit()).count();
-            if digit_count == w.chars().count() || digit_count >= 4 {
-                return false;
-            }
-            true
+            !(digit_count == w.chars().count() || digit_count >= 4)
         })
         .collect();
 
@@ -867,4 +888,414 @@ pub fn lookup_merchant_rule(conn: &Connection, merchant: &str) -> Option<(String
         }
     }
     None
+}
+
+pub fn get_qpay_merge(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT value FROM app_settings WHERE key = 'qpay_merge'",
+        [],
+        |r| r.get::<_, String>(0),
+    )
+    .map(|v| v == "1" || v == "true")
+    .unwrap_or(false)
+}
+
+pub fn set_qpay_merge(conn: &Connection, merge: bool) -> Result<()> {
+    let val = if merge { "1" } else { "0" };
+    conn.execute(
+        "INSERT INTO app_settings (key, value) VALUES ('qpay_merge', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![val],
+    )?;
+    Ok(())
+}
+
+fn is_qpay_fee_pair(a: &FamilyTransaction, b: &FamilyTransaction) -> bool {
+    if a.tx_type != "expense" || b.tx_type != "expense" {
+        return false;
+    }
+    if a.date != b.date || a.account_id != b.account_id {
+        return false;
+    }
+    let a_low = a.merchant.to_lowercase();
+    let b_low = b.merchant.to_lowercase();
+    if !a_low.contains("qpay") || !b_low.contains("qpay") {
+        return false;
+    }
+    let (small, large) = if a.amount <= b.amount {
+        (a.amount, b.amount)
+    } else {
+        (b.amount, a.amount)
+    };
+    if small <= 0 || large <= small {
+        return false;
+    }
+    let total = large + small;
+    ((total as f64) * 0.01 - (small as f64)).abs() <= 2.0
+}
+
+pub fn merge_qpay_transactions(txs: Vec<FamilyTransaction>) -> Vec<FamilyTransaction> {
+    let mut used = vec![false; txs.len()];
+    let mut out = Vec::with_capacity(txs.len());
+
+    for i in 0..txs.len() {
+        if used[i] {
+            continue;
+        }
+        let mut matched_idx = None;
+        for j in (i + 1)..txs.len() {
+            if !used[j] && is_qpay_fee_pair(&txs[i], &txs[j]) {
+                matched_idx = Some(j);
+                break;
+            }
+        }
+        if let Some(j) = matched_idx {
+            used[i] = true;
+            used[j] = true;
+            let (large, small) = if txs[i].amount >= txs[j].amount {
+                (&txs[i], &txs[j])
+            } else {
+                (&txs[j], &txs[i])
+            };
+            let large_has_charge = large.merchant.to_lowercase().contains("charge:");
+            let small_has_charge = small.merchant.to_lowercase().contains("charge:");
+            let desc_src = if large_has_charge && !small_has_charge {
+                small
+            } else {
+                large
+            };
+            let category = if small.category != "Хүнс"
+                && small.category != "Банкны шимтгэл & Хураамж"
+            {
+                small.category.clone()
+            } else if large.category != "Хүнс" && large.category != "Банкны шимтгэл & Хураамж"
+            {
+                large.category.clone()
+            } else {
+                desc_src.category.clone()
+            };
+            let mut merged = large.clone();
+            merged.amount = large.amount + small.amount;
+            merged.category = category;
+            merged.merchant = format!(
+                "{} [QPay нийлбэр: {}₮ + хураамж {}₮]",
+                desc_src.merchant, large.amount, small.amount
+            );
+            out.push(merged);
+        } else {
+            used[i] = true;
+            out.push(txs[i].clone());
+        }
+    }
+    out
+}
+
+pub fn normalize_product_name(name: &str) -> String {
+    name.split_whitespace()
+        .map(|w| w.trim().to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn record_catalog_items(
+    conn: &Connection,
+    store_name: &str,
+    purchased_at: &str,
+    items: &[ReceiptLineItem],
+) -> Result<usize> {
+    let store = if store_name.trim().is_empty() {
+        "Дэлгүүр"
+    } else {
+        store_name.trim()
+    };
+    let mut inserted = 0usize;
+    for it in items {
+        let name = it.name.trim();
+        if name.is_empty() || it.price <= 0 {
+            continue;
+        }
+        let norm = normalize_product_name(name);
+        conn.execute(
+            "INSERT INTO product_catalog (item_name, normalized_name, category, store_name, price, qty, purchased_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                name,
+                norm,
+                it.category,
+                store,
+                it.price,
+                it.qty.max(1),
+                purchased_at
+            ],
+        )?;
+        inserted += 1;
+    }
+    Ok(inserted)
+}
+
+pub fn query_product_catalog(
+    conn: &Connection,
+    q: &str,
+    store_filter: &str,
+) -> Result<(Vec<ProductCatalogEntry>, Vec<ProductSummary>)> {
+    let mut stmt = conn.prepare(
+        "SELECT id, item_name, normalized_name, category, store_name, price, qty, purchased_at
+         FROM product_catalog ORDER BY purchased_at DESC, id DESC",
+    )?;
+    let q_low = q.trim().to_lowercase();
+    let store_low = store_filter.trim().to_lowercase();
+
+    let all_rows = stmt
+        .query_map([], |r| {
+            Ok(ProductCatalogEntry {
+                id: r.get(0)?,
+                item_name: r.get(1)?,
+                normalized_name: r.get(2)?,
+                category: r.get(3)?,
+                store_name: r.get(4)?,
+                price: r.get(5)?,
+                qty: r.get(6)?,
+                purchased_at: r.get(7)?,
+            })
+        })?
+        .collect::<Result<Vec<_>>>()?;
+
+    let filtered: Vec<ProductCatalogEntry> = all_rows
+        .into_iter()
+        .filter(|e| {
+            let match_q = q_low.is_empty()
+                || e.item_name.to_lowercase().contains(&q_low)
+                || e.category.to_lowercase().contains(&q_low);
+            let match_s = store_low.is_empty() || e.store_name.to_lowercase().contains(&store_low);
+            match_q && match_s
+        })
+        .collect();
+
+    let mut groups: BTreeMap<String, Vec<&ProductCatalogEntry>> = BTreeMap::new();
+    for entry in &filtered {
+        groups
+            .entry(entry.normalized_name.clone())
+            .or_default()
+            .push(entry);
+    }
+
+    let mut summaries = Vec::with_capacity(groups.len());
+    for (_norm, entries) in groups {
+        let first = entries[0];
+        let mut min_p = first.price;
+        let mut max_p = first.price;
+        let mut sum_p: i64 = 0;
+        for e in &entries {
+            if e.price < min_p {
+                min_p = e.price;
+            }
+            if e.price > max_p {
+                max_p = e.price;
+            }
+            sum_p += e.price;
+        }
+        let avg_p = sum_p / (entries.len() as i64);
+        summaries.push(ProductSummary {
+            item_name: first.item_name.clone(),
+            category: first.category.clone(),
+            latest_price: first.price,
+            min_price: min_p,
+            max_price: max_p,
+            avg_price: avg_p,
+            last_store: first.store_name.clone(),
+            last_date: first.purchased_at.clone(),
+            purchase_count: entries.len(),
+        });
+    }
+
+    Ok((filtered, summaries))
+}
+
+pub fn analyze_insights(conn: &Connection, today_ymd: &str) -> Result<InsightsResponse> {
+    let state = get_full_state(conn)?;
+    let mut alerts: Vec<InsightAlert> = Vec::new();
+
+    // Determine target month (either today's YYYY-MM or latest transaction's YYYY-MM)
+    let today_ym = today_ymd.get(0..7).unwrap_or("2026-12").to_string();
+    let mut months: Vec<String> = state
+        .transactions
+        .iter()
+        .filter_map(|t| t.date.get(0..7).map(|s| s.to_string()))
+        .collect();
+    months.sort();
+    months.dedup();
+    let current_ym = if months.contains(&today_ym) {
+        today_ym
+    } else {
+        months.last().cloned().unwrap_or(today_ym)
+    };
+
+    // 1. Recurring / Utility / Subscription Spike Detection (current month vs prior 3 months avg)
+    // Group expenses by normalized merchant keyword -> (month -> sum)
+    let mut by_merchant_month: HashMap<String, BTreeMap<String, i64>> = HashMap::new();
+    let mut display_name_map: HashMap<String, String> = HashMap::new();
+    // Also track duplicate charges in current_ym: (normalized_merchant, amount) -> count
+    let mut dup_counts: HashMap<(String, i64), (String, usize)> = HashMap::new();
+
+    for t in &state.transactions {
+        if t.tx_type != "expense" || t.amount <= 0 {
+            continue;
+        }
+        let ym = match t.date.get(0..7) {
+            Some(v) => v.to_string(),
+            None => continue,
+        };
+        let kw = normalize_merchant_keyword(&t.merchant);
+        if kw.chars().count() < 2 {
+            continue;
+        }
+        display_name_map
+            .entry(kw.clone())
+            .or_insert_with(|| t.merchant.clone());
+        *by_merchant_month
+            .entry(kw.clone())
+            .or_default()
+            .entry(ym.clone())
+            .or_insert(0) += t.amount;
+
+        if ym == current_ym {
+            let entry = dup_counts
+                .entry((kw.clone(), t.amount))
+                .or_insert_with(|| (t.merchant.clone(), 0));
+            entry.1 += 1;
+        }
+    }
+
+    for (kw, month_map) in &by_merchant_month {
+        let Some(&cur_amt) = month_map.get(&current_ym) else {
+            continue;
+        };
+        let prior: Vec<i64> = month_map
+            .iter()
+            .filter(|(m, _)| *m < &current_ym)
+            .rev()
+            .take(3)
+            .map(|(_, v)| *v)
+            .collect();
+        if prior.is_empty() {
+            continue;
+        }
+        let avg: i64 = prior.iter().sum::<i64>() / (prior.len() as i64);
+        if avg >= 1000 && cur_amt > avg {
+            let pct = ((cur_amt - avg) * 100) / avg;
+            if pct >= 20 {
+                let label = display_name_map.get(kw).cloned().unwrap_or_else(|| kw.clone());
+                alerts.push(InsightAlert {
+                    kind: "spike".to_string(),
+                    severity: "warning".to_string(),
+                    title: format!("{label} зардал өссөн"),
+                    message: format!(
+                        "Энэ сарын ({current_ym}) {label} төлбөр өмнөх {} сарын дунджаас +{pct}% өндөр гарлаа ({cur_amt}₮ vs дундаж {avg}₮)",
+                        prior.len()
+                    ),
+                });
+            }
+        }
+    }
+
+    // 2. Duplicate Charge Detection in current_ym
+    for ((kw, amount), (label, cnt)) in dup_counts {
+        if cnt >= 2 && !kw.contains("кофе") {
+            let low = label.to_lowercase();
+            // Highlight SaaS / subscription / utility / recurring-like duplicates
+            let is_sub_or_bill = state.recurring_items.iter().any(|r| {
+                let r_kw = normalize_merchant_keyword(&r.name);
+                !r_kw.is_empty() && (kw.contains(&r_kw) || r_kw.contains(&kw))
+            }) || [
+                "netflix",
+                "chatgpt",
+                "openai",
+                "claude",
+                "spotify",
+                "mobbin",
+                "юнивишн",
+                "univision",
+                "сөх",
+                "цахилгаан",
+                "дулаан",
+                "интернет",
+                "saas",
+            ]
+            .iter()
+            .any(|k| low.contains(k));
+
+            if is_sub_or_bill || amount >= 5000 {
+                alerts.push(InsightAlert {
+                    kind: "duplicate".to_string(),
+                    severity: "error".to_string(),
+                    title: "Давхар татагдсан сэжигтэй гүйлгээ".to_string(),
+                    message: format!(
+                        "«{label}» ({amount}₮) {current_ym} сард {cnt} удаа татагдлаа (Duplicate charge)"
+                    ),
+                });
+            }
+        }
+    }
+
+    // 3. 7-Day Cashflow Forecast
+    let today_day: i64 = today_ymd
+        .get(8..10)
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 31);
+
+    let mut upcoming_bills: Vec<UpcomingBillInfo> = Vec::new();
+    let mut upcoming_total: i64 = 0;
+
+    for b in &state.recurring_items {
+        if b.paused || b.paid || b.kind == "income" {
+            continue;
+        }
+        let in_window = if today_day + 7 <= 31 {
+            b.day >= today_day && b.day <= today_day + 7
+        } else {
+            b.day >= today_day || b.day <= (today_day + 7 - 31)
+        };
+        if in_window {
+            upcoming_total += b.amount;
+            upcoming_bills.push(UpcomingBillInfo {
+                name: b.name.clone(),
+                amount: b.amount,
+                day: b.day,
+            });
+        }
+    }
+
+    let living_balance = state
+        .accounts
+        .iter()
+        .find(|a| a.id == "living")
+        .map(|a| a.balance)
+        .unwrap_or(0);
+    let shortfall = (upcoming_total - living_balance).max(0);
+    let message = if shortfall > 0 {
+        format!(
+            "Ирэх 7 хоногт нийт {upcoming_total}₮ тогтмол төлбөр татагдах төлөвтэй байна, Living дансны үлдэгдэл ({living_balance}₮) хүрэлцэхгүй тул {shortfall}₮ шилжүүлэг хийнэ үү"
+        )
+    } else if upcoming_total > 0 {
+        format!(
+            "Ирэх 7 хоногт {upcoming_total}₮ тогтмол төлбөр татагдана. Living дансны үлдэгдэл ({living_balance}₮) хүрэлцээтэй байна."
+        )
+    } else {
+        format!(
+            "Ирэх 7 хоногт төлөх тогтмол төлбөр алга. Living дансны үлдэгдэл: {living_balance}₮."
+        )
+    };
+
+    Ok(InsightsResponse {
+        alerts,
+        cashflow_forecast: CashflowForecast {
+            upcoming_total,
+            living_balance,
+            shortfall,
+            upcoming_bills,
+            message,
+        },
+    })
 }

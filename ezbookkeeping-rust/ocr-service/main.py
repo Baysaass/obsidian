@@ -59,11 +59,31 @@ class OcrResponse(BaseModel):
 
 def guess_category(text: str) -> str:
     low = text.lower()
-    if any(k in low for k in ["эм", "витамин", "монос", "ази фарм", "таблет"]):
+    if any(k in low for k in ["эм", "витамин", "монос", "ази фарм", "таблет", "дусал", "маск", "эмнэлэг"]):
         return "Эрүүл мэнд"
-    if any(k in low for k in ["живх", "хүүхэд", "тоглоом", "оо", "саван"]):
+    if any(
+        k in low
+        for k in [
+            "живх",
+            "памперс",
+            "хүүхэд",
+            "тоглоом",
+            "шампунь",
+            "саван",
+            "шүдний оо",
+            "сойз",
+            "цаас",
+            "угаалгын",
+            "дэвтэр",
+            "бал",
+            "үзэг",
+            "харандаа",
+            "алчуур",
+            "гэр ахуй",
+        ]
+    ):
         return "Хүүхэд & Гэр"
-    if any(k in low for k in ["бензин", "шатахуун", "петровис", "магнай", "шТС", "дизель"]):
+    if any(k in low for k in ["бензин", "шатахуун", "петровис", "магнай", "штс", "дизель"]):
         return "Тээвэр & Машин"
     if any(k in low for k in ["claude", "vercel", "openai", "figma", "aws", "server"]):
         return "AI & Багаж"
@@ -242,13 +262,27 @@ def categorize_khanbank_tx(desc: str, is_income: bool) -> tuple[str, str]:
             return ("102", "Гэрээт & Бизнес")
         return ("103", "Бусад орлого")
 
+    if any(
+        k in low
+        for k in [
+            "данс хөтлөлт",
+            "хөтлөлтийн хураамж",
+            "үйлчилгээний хураамж",
+            "сарын хураамж",
+            "шимтгэл",
+            "хураамж",
+            "sms үйлчилгээ",
+            "картны",
+        ]
+    ):
+        return ("207", "Банкны шимтгэл & Хураамж")
     if any(k in low for k in ["эм", "фарм", "нил фарм", "витамин", "medimpex", "шүүдэргэнэ"]):
         return ("203", "Эрүүл мэнд")
     if any(k in low for k in ["cabpay", "taksi", "taxi", "хүргэлт", "khurgeltiin", "bus"]):
         return ("205", "Тээвэр & Машин")
     if any(k in low for k in ["mobbin", "gemini", "domain", "subs", "subsc", "claude", "vercel"]):
         return ("206", "AI & Багаж")
-    if any(k in low for k in ["хураамж", "үйлчилгээний", "сөх", "байр", "тог", "ус", "дулаан", "зээл"]):
+    if any(k in low for k in ["сөх", "байр", "тог", "ус", "дулаан", "зээл"]):
         return ("204", "Байр & Коммунал")
     if any(k in low for k in ["kid toys", "хобби", "хувцас", "хүүхэд"]):
         return ("202", "Хүүхэд & Гэр")

@@ -80,15 +80,25 @@ fn test_custom_category_and_similar_merge() {
     let conn = Connection::open_in_memory().expect("open in-memory db");
     db::init_db(&conn).expect("init db");
 
-    // 1. Add custom expense category "coffee"
+    // 1. Add custom expense category "coffee", list, update, and verify
     let coffee_cat = db::insert_category(&conn, 2, "200", "coffee", "1", "ff9800", "")
         .expect("insert coffee category");
     assert_eq!(coffee_cat.name, "coffee");
+    let cats = db::list_categories(&conn).expect("list categories");
+    assert!(cats
+        .iter()
+        .any(|c| c.id == coffee_cat.id && c.name == "coffee"));
+    let renamed = db::update_category(&conn, &coffee_cat.id, "coffee", "1", "ff9800", "", true)
+        .expect("update category");
+    assert!(renamed.is_some());
     assert_eq!(db::category_name_by_id_db(&conn, &coffee_cat.id), "coffee");
     assert_eq!(
         db::category_id_by_name_db(&conn, "coffee", "expense"),
         coffee_cat.id
     );
+    let temp_cat = db::insert_category(&conn, 2, "200", "temp_cat", "1", "ff9800", "")
+        .expect("insert temp category");
+    assert!(db::delete_category(&conn, &temp_cat.id).expect("delete temp category"));
 
     // 2. Insert 2 older coffee transactions categorized as "Хүнс" and 1 unrelated transaction
     let tx1 = db::insert_transaction(
@@ -205,4 +215,93 @@ fn test_custom_category_and_similar_merge() {
         "qpay 111222333444555 Улаанбаатар Кофе Калчур 6000 [Данс: 5111821335]",
     );
     assert_eq!(rule, Some(("coffee".to_string(), "expense".to_string())));
+}
+
+#[test]
+fn test_qpay_split_merge_and_bank_fee_category() {
+    let conn = Connection::open_in_memory().expect("open in-memory db");
+    db::init_db(&conn).expect("init db");
+
+    // Bank fee category "207" must be seeded
+    assert_eq!(
+        db::category_name_by_id_db(&conn, "207"),
+        "Банкны шимтгэл & Хураамж"
+    );
+
+    // Toggle starts false, persists when set true
+    assert!(!db::get_qpay_merge(&conn));
+    db::set_qpay_merge(&conn, true).expect("set qpay merge true");
+    assert!(db::get_qpay_merge(&conn));
+
+    // Insert QPay split pair: 2475 (CHARGE: 2) + 25 (merchant name) at 2026-12-01 16:12
+    db::insert_transaction(
+        &conn,
+        &CreateTransactionReq {
+            date: "2026-12-01 16:12".to_string(),
+            member_id: "baysaa".to_string(),
+            tx_type: "expense".to_string(),
+            amount: 2475,
+            merchant: "qpay 428434067975026, 261201-J1150-0013, CHARGE: 2 [Данс: 5084569325]"
+                .to_string(),
+            category: "Хүнс".to_string(),
+            account_id: "living".to_string(),
+            source: "PDF Import".to_string(),
+            reimbursable: false,
+            ndsh: false,
+            items: vec![],
+        },
+    )
+    .expect("insert qpay main");
+
+    db::insert_transaction(
+        &conn,
+        &CreateTransactionReq {
+            date: "2026-12-01 16:12".to_string(),
+            member_id: "baysaa".to_string(),
+            tx_type: "expense".to_string(),
+            amount: 25,
+            merchant: "qpay 596159143908309 Улаанбаатар Кофе Калчур 2500 [Данс: 5111821335]"
+                .to_string(),
+            category: "coffee".to_string(),
+            account_id: "living".to_string(),
+            source: "PDF Import".to_string(),
+            reimbursable: false,
+            ndsh: false,
+            items: vec![],
+        },
+    )
+    .expect("insert qpay fee");
+
+    // Also insert a bank account maintenance fee
+    db::insert_transaction(
+        &conn,
+        &CreateTransactionReq {
+            date: "2026-12-01 18:00".to_string(),
+            member_id: "baysaa".to_string(),
+            tx_type: "expense".to_string(),
+            amount: 3000,
+            merchant: "Данс хөтлөлтийн хураамж".to_string(),
+            category: "Банкны шимтгэл & Хураамж".to_string(),
+            account_id: "living".to_string(),
+            source: "PDF Import".to_string(),
+            reimbursable: false,
+            ndsh: false,
+            items: vec![],
+        },
+    )
+    .expect("insert bank fee");
+
+    let state = db::get_full_state(&conn).expect("get state");
+    assert_eq!(state.transactions.len(), 3);
+
+    let merged = db::merge_qpay_transactions(state.transactions);
+    assert_eq!(merged.len(), 2);
+    let qpay_merged = merged
+        .iter()
+        .find(|t| t.date == "2026-12-01 16:12")
+        .expect("merged qpay row");
+    assert_eq!(qpay_merged.amount, 2500);
+    assert_eq!(qpay_merged.category, "coffee");
+    assert!(qpay_merged.merchant.contains("Улаанбаатар Кофе Калчур"));
+    assert!(qpay_merged.merchant.contains("2475₮ + хураамж 25₮"));
 }

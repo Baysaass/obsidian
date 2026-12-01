@@ -261,7 +261,9 @@ async fn v1_categories_add(
         &req.color,
         &req.comment,
     ) {
-        Ok(cat) => Json(json!({ "success": true, "result": cat_to_json(&cat, vec![]) })).into_response(),
+        Ok(cat) => {
+            Json(json!({ "success": true, "result": cat_to_json(&cat, vec![]) })).into_response()
+        }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "success": false, "errorMessage": e.to_string() })),
@@ -402,12 +404,18 @@ async fn v1_transactions_list(State(state): State<AppState>) -> impl IntoRespons
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
+    let merge_qpay = db::get_qpay_merge(&conn);
     let items = match db::get_full_state(&conn) {
-        Ok(s) => s
-            .transactions
-            .iter()
-            .map(|t| tx_to_v1_json(&conn, t))
-            .collect::<Vec<_>>(),
+        Ok(s) => {
+            let txs = if merge_qpay {
+                db::merge_qpay_transactions(s.transactions)
+            } else {
+                s.transactions
+            };
+            txs.iter()
+                .map(|t| tx_to_v1_json(&conn, t))
+                .collect::<Vec<_>>()
+        }
         Err(_) => vec![],
     };
     Json(json!({
@@ -426,12 +434,18 @@ async fn v1_transactions_list_all(State(state): State<AppState>) -> impl IntoRes
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
+    let merge_qpay = db::get_qpay_merge(&conn);
     let items = match db::get_full_state(&conn) {
-        Ok(s) => s
-            .transactions
-            .iter()
-            .map(|t| tx_to_v1_json(&conn, t))
-            .collect::<Vec<_>>(),
+        Ok(s) => {
+            let txs = if merge_qpay {
+                db::merge_qpay_transactions(s.transactions)
+            } else {
+                s.transactions
+            };
+            txs.iter()
+                .map(|t| tx_to_v1_json(&conn, t))
+                .collect::<Vec<_>>()
+        }
         Err(_) => vec![],
     };
     Json(json!({ "success": true, "result": items })).into_response()
@@ -575,7 +589,11 @@ async fn v1_transactions_modify(
 ) -> impl IntoResponse {
     let tx_id: i64 = match req.id.parse() {
         Ok(v) if v > 0 => v,
-        _ => return v1_transactions_add(State(state), Json(req)).await.into_response(),
+        _ => {
+            return v1_transactions_add(State(state), Json(req))
+                .await
+                .into_response()
+        }
     };
     let conn = match state.db.lock() {
         Ok(c) => c,
@@ -1342,6 +1360,37 @@ async fn family_merge_category(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct QpayMergeReq {
+    merge: bool,
+}
+
+async fn family_get_qpay_merge(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    Json(json!({ "merge": db::get_qpay_merge(&conn) })).into_response()
+}
+
+async fn family_set_qpay_merge(
+    State(state): State<AppState>,
+    Json(req): Json<QpayMergeReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::set_qpay_merge(&conn, req.merge) {
+        Ok(()) => Json(json!({ "merge": req.merge })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
 pub fn build_router(state: AppState, dist_dir: &str) -> Router {
     let desktop_html = ServeFile::new(format!("{dist_dir}/desktop.html"));
     let mobile_html = ServeFile::new(format!("{dist_dir}/mobile.html"));
@@ -1451,6 +1500,10 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         )
         .route("/api/family/goals/:id/deposit", post(deposit_goal_handler))
         .route("/api/family/ocr", post(ocr_parse_handler))
+        .route(
+            "/api/family/qpay_merge",
+            get(family_get_qpay_merge).post(family_set_qpay_merge),
+        )
         // Bundled Vue 3 UI
         .nest_service("/", ServeDir::new(dist_dir))
         .layer(CorsLayer::permissive())

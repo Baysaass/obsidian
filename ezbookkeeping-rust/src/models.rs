@@ -144,3 +144,64 @@ pub struct CategoryItem {
     pub display_order: i64,
     pub visible: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductCatalogEntry {
+    pub id: i64,
+    pub item_name: String,
+    pub normalized_name: String,
+    pub category: String,
+    pub store_name: String,
+    pub price: i64,
+    pub qty: i64,
+    pub purchased_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductSummary {
+    pub item_name: String,
+    pub category: String,
+    pub latest_price: i64,
+    pub min_price: i64,
+    pub max_price: i64,
+    pub avg_price: i64,
+    pub last_store: String,
+    pub last_date: String,
+    pub purchase_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightAlert {
+    pub kind: String,
+    pub severity: String,
+    pub title: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpcomingBillInfo {
+    pub name: String,
+    pub amount: i64,
+    pub day: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashflowForecast {
+    pub upcoming_total: i64,
+    pub living_balance: i64,
+    pub shortfall: i64,
+    pub upcoming_bills: Vec<UpcomingBillInfo>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightsResponse {
+    pub alerts: Vec<InsightAlert>,
+    pub cashflow_forecast: CashflowForecast,
+}
