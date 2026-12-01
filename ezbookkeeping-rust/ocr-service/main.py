@@ -192,3 +192,99 @@ async def parse_receipt(file: UploadFile = File(...)):
         items=items,
         raw_lines=raw_lines,
     )
+
+
+class StatementTxOut(BaseModel):
+    tx_type: str  # "income" or "expense"
+    date: str     # YYYY-MM-DD
+    time: str     # HH:MM
+    amount: int   # MNT integer (or * 100 in Rust)
+    amount_cents: int
+    comment: str
+    category_id: str
+    category_name: str
+
+
+def categorize_khanbank_tx(desc: str, is_income: bool) -> tuple[str, str]:
+    low = desc.lower()
+    if is_income:
+        if any(k in low for k in ["цалин", "salary", "практикал"]):
+            return ("101", "Үндсэн цалин")
+        if any(k in low for k in ["бэлтгэлийн төлбөр", "zen", "medimpex", "барааны төлбөр", "nema", "gulgaanii"]):
+            return ("102", "Гэрээт & Бизнес")
+        return ("103", "Бусад орлого")
+
+    if any(k in low for k in ["эм", "фарм", "нил фарм", "витамин", "medimpex", "шүүдэргэнэ"]):
+        return ("203", "Эрүүл мэнд")
+    if any(k in low for k in ["cabpay", "taksi", "taxi", "хүргэлт", "khurgeltiin", "bus"]):
+        return ("205", "Тээвэр & Машин")
+    if any(k in low for k in ["mobbin", "gemini", "domain", "subs", "subsc", "claude", "vercel"]):
+        return ("206", "AI & Багаж")
+    if any(k in low for k in ["хураамж", "үйлчилгээний", "сөх", "байр", "тог", "ус", "дулаан", "зээл"]):
+        return ("204", "Байр & Коммунал")
+    if any(k in low for k in ["kid toys", "хобби", "хувцас", "хүүхэд"]):
+        return ("202", "Хүүхэд & Гэр")
+    if any(k in low for k in ["кофе", "coffee", "рамен", "бургер", "хүнс", "дэлгүүр", "emart", "emar", "цант", "миний", "hool"]):
+        return ("201", "Хүнс")
+    return ("201", "Хүнс")
+
+
+KHAN_ROW_RE = re.compile(
+    r"^\s*(\d+)\s+(\d{4}/\d{2}/\d{2})\s+(\d{2}:\d{2})\s+(\d+)\s+([\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*(.*)$"
+)
+
+
+def parse_khanbank_lines(lines: List[str]) -> List[StatementTxOut]:
+    results: List[StatementTxOut] = []
+    current = None
+
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("Банк энэхүү") or line.startswith("Хуудас ") or line.startswith("Нийт дүн"):
+            continue
+        m = KHAN_ROW_RE.match(line)
+        if m:
+            if current is not None:
+                results.append(current)
+            date_str = m.group(2).replace("/", "-")
+            time_str = m.group(3)
+            amt_raw = float(m.group(6).replace(",", ""))
+            is_income = amt_raw > 0
+            abs_cents = int(round(abs(amt_raw) * 100))
+            abs_int = int(round(abs(amt_raw)))
+            desc = m.group(8).strip()
+            cat_id, cat_name = categorize_khanbank_tx(desc, is_income)
+            current = StatementTxOut(
+                tx_type="income" if is_income else "expense",
+                date=date_str,
+                time=time_str,
+                amount=abs_int,
+                amount_cents=abs_cents,
+                comment=desc,
+                category_id=cat_id,
+                category_name=cat_name,
+            )
+        elif current is not None:
+            # Continuation of multi-line description
+            current.comment = (current.comment + " " + line).strip()
+            cat_id, cat_name = categorize_khanbank_tx(current.comment, current.tx_type == "income")
+            current.category_id = cat_id
+            current.category_name = cat_name
+
+    if current is not None:
+        results.append(current)
+    return results
+
+
+@app.post("/parse_statement")
+async def parse_statement_pdf(file: UploadFile = File(...)):
+    raw_bytes = await file.read()
+    if PdfReader is None:
+        return {"items": [], "error": "pypdf not installed"}
+    reader = PdfReader(io.BytesIO(raw_bytes))
+    all_lines: List[str] = []
+    for page in reader.pages:
+        txt = page.extract_text() or ""
+        all_lines.extend(txt.splitlines())
+    items = parse_khanbank_lines(all_lines)
+    return {"items": [i.model_dump() for i in items], "total": len(items)}

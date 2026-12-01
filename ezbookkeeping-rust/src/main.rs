@@ -674,6 +674,181 @@ async fn v1_recognize_receipt_image(
     }
 }
 
+fn parse_ymd_hm_to_unix(date: &str, time: &str) -> i64 {
+    // Simple UTC+8 (480 min) conversion for 2026-MM-DD HH:MM
+    let dp: Vec<i64> = date.split('-').filter_map(|s| s.parse().ok()).collect();
+    let tp: Vec<i64> = time.split(':').filter_map(|s| s.parse().ok()).collect();
+    if dp.len() != 3 || tp.len() != 2 {
+        return 1796112000;
+    }
+    let (y, m, d) = (dp[0], dp[1], dp[2]);
+    let (hh, mm) = (tp[0], tp[1]);
+    // Days from 1970-01-01 using Howard Hinnant's civil-from-days formula
+    let y_adj = y - i64::from(m <= 2);
+    let era = y_adj.div_euclid(400);
+    let yoe = y_adj.rem_euclid(400);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468;
+    days * 86400 + hh * 3600 + mm * 60 - 8 * 3600
+}
+
+async fn v1_parse_import(
+    State(state): State<AppState>,
+    mut multipart: Multipart,
+) -> impl IntoResponse {
+    let mut file_bytes: Vec<u8> = Vec::new();
+    let mut file_name = "statement.pdf".to_string();
+
+    while let Ok(Some(field)) = multipart.next_field().await {
+        if field.name() == Some("file") || field.file_name().is_some() {
+            if let Some(name) = field.file_name() {
+                file_name = name.to_string();
+            }
+            if let Ok(bytes) = field.bytes().await {
+                if !bytes.is_empty() {
+                    file_bytes = bytes.to_vec();
+                    break;
+                }
+            }
+        }
+    }
+
+    if file_bytes.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "errorMessage": "PDF файл олдсонгүй" })),
+        )
+            .into_response();
+    }
+
+    let part = reqwest::multipart::Part::bytes(file_bytes).file_name(file_name);
+    let form = reqwest::multipart::Form::new().part("file", part);
+
+    match state
+        .client
+        .post(format!("{}/parse_statement", state.ocr_url))
+        .multipart(form)
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+            let items_arr = parsed["items"].as_array().cloned().unwrap_or_default();
+            let mapped = items_arr
+                .into_iter()
+                .map(|it| {
+                    let tx_type_str = it["tx_type"].as_str().unwrap_or("expense");
+                    let v1_type = if tx_type_str == "income" { 2 } else { 3 };
+                    let date = it["date"].as_str().unwrap_or("2026-12-01");
+                    let time_str = it["time"].as_str().unwrap_or("12:00");
+                    let unix_ts = parse_ymd_hm_to_unix(date, time_str);
+                    let cat_id = it["category_id"].as_str().unwrap_or("201");
+                    let cat_name = it["category_name"].as_str().unwrap_or("Хүнс");
+                    let amount_cents = it["amount_cents"].as_i64().unwrap_or(0);
+                    let comment = it["comment"].as_str().unwrap_or("");
+                    json!({
+                        "type": v1_type,
+                        "categoryId": cat_id,
+                        "originalCategoryName": cat_name,
+                        "time": unix_ts,
+                        "utcOffset": 480,
+                        "sourceAccountId": "1",
+                        "originalSourceAccountName": "1. Living (Өрхийн Суурь)",
+                        "originalSourceAccountCurrency": "MNT",
+                        "destinationAccountId": "0",
+                        "sourceAmount": amount_cents,
+                        "destinationAmount": 0,
+                        "tagIds": [],
+                        "originalTagNames": [],
+                        "comment": comment.chars().take(250).collect::<String>()
+                    })
+                })
+                .collect::<Vec<_>>();
+
+            let count = mapped.len();
+            Json(json!({
+                "success": true,
+                "result": {
+                    "items": mapped,
+                    "totalCount": count
+                }
+            }))
+            .into_response()
+        }
+        _ => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "success": false,
+                "errorMessage": "PDF задлагч сервис (port 8001) ажиллахгүй байна"
+            })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkImportReq {
+    transactions: Vec<V1TransactionCreateReq>,
+}
+
+async fn v1_import_transactions(
+    State(state): State<AppState>,
+    Json(req): Json<BulkImportReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+
+    let mut imported = 0usize;
+    for t in &req.transactions {
+        let tx_type_str = if t.tx_type == 2 {
+            "income".to_string()
+        } else {
+            "expense".to_string()
+        };
+        let amount = (t.source_amount / 100).max(0);
+        let category = category_name_by_id(&t.category_id).to_string();
+        let account_id = account_id_from_v1(&t.source_account_id).to_string();
+        let merchant = if t.comment.trim().is_empty() {
+            category.clone()
+        } else {
+            t.comment.trim().to_string()
+        };
+
+        let create_req = CreateTransactionReq {
+            date: "2026-12-01".to_string(),
+            member_id: "baysaa".to_string(),
+            tx_type: tx_type_str,
+            amount,
+            merchant,
+            category: category.clone(),
+            account_id,
+            source: "PDF Import".to_string(),
+            reimbursable: false,
+            ndsh: category == "Үндсэн цалин",
+            items: vec![],
+        };
+        if db::insert_transaction(&conn, &create_req).is_ok() {
+            imported += 1;
+        }
+    }
+
+    Json(json!({
+        "success": true,
+        "result": {
+            "importedCount": imported
+        }
+    }))
+    .into_response()
+}
+
+async fn v1_import_process() -> impl IntoResponse {
+    Json(json!({ "success": true, "result": Value::Null }))
+}
+
 // --- Family Finance & RapidOCR Endpoints ---
 
 async fn get_state(State(state): State<AppState>) -> impl IntoResponse {
@@ -836,6 +1011,18 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route(
             "/api/v1/llm/transactions/recognize_receipt_image.json",
             post(v1_recognize_receipt_image),
+        )
+        .route(
+            "/api/v1/transactions/parse_import.json",
+            post(v1_parse_import),
+        )
+        .route(
+            "/api/v1/transactions/import.json",
+            post(v1_import_transactions),
+        )
+        .route(
+            "/api/v1/transactions/import/process.json",
+            get(v1_import_process),
         )
         // Family Finance + RapidOCR routes
         .route("/api/family/state", get(get_state))
