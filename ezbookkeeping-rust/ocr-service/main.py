@@ -185,6 +185,19 @@ async def parse_receipt(file: UploadFile = File(...)):
     if total == 0 and items:
         total = sum(i.qty * i.price for i in items)
 
+    if total == 0 and raw_lines:
+        # Handle amounts like "2500.00₮" or "2500.007" (where ₮ is misread as 7)
+        candidates: List[int] = []
+        for line_t in raw_lines:
+            for m_dec in re.finditer(r"(\d[\d,]*)\.\d{2,3}\b", line_t):
+                val_str = m_dec.group(1).replace(",", "")
+                if val_str.isdigit():
+                    v = int(val_str)
+                    if 100 <= v <= 50_000_000:
+                        candidates.append(v)
+        if candidates:
+            total = max(candidates)
+
     return OcrResponse(
         source="RapidOCR (Cyrillic+EN)",
         merchant=merchant or "Баримт",

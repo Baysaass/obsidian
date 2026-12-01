@@ -845,6 +845,26 @@ async fn v1_import_transactions(
     .into_response()
 }
 
+async fn v1_upload_picture(mut multipart: Multipart) -> impl IntoResponse {
+    while let Ok(Some(field)) = multipart.next_field().await {
+        if field.file_name().is_some() || field.name() == Some("picture") {
+            let _ = field.bytes().await;
+            break;
+        }
+    }
+    let pic_id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(1);
+    Json(json!({
+        "success": true,
+        "result": {
+            "pictureId": pic_id.to_string(),
+            "originalUrl": "/img/ezbookkeeping.png"
+        }
+    }))
+}
+
 async fn v1_import_process() -> impl IntoResponse {
     Json(json!({ "success": true, "result": Value::Null }))
 }
@@ -1023,6 +1043,10 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route(
             "/api/v1/transactions/import/process.json",
             get(v1_import_process),
+        )
+        .route(
+            "/api/v1/transaction/pictures/upload.json",
+            post(v1_upload_picture),
         )
         // Family Finance + RapidOCR routes
         .route("/api/family/state", get(get_state))
