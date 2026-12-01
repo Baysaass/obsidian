@@ -373,14 +373,36 @@ fn v1_id_from_account(acc_id: &str) -> &'static str {
     }
 }
 
+fn tx_unix_ts(t: &models::FamilyTransaction) -> i64 {
+    let parts: Vec<&str> = t.date.split(' ').collect();
+    let d_part = parts.first().copied().unwrap_or("2026-12-01");
+    let t_part = parts.get(1).copied().unwrap_or("12:00");
+    parse_ymd_hm_to_unix(d_part, t_part)
+}
+
+fn tx_ymd(t: &models::FamilyTransaction) -> &str {
+    t.date.split(' ').next().unwrap_or("2026-12-01")
+}
+
+fn month_unix_bounds(year: i64, month: i64) -> (i64, i64) {
+    let start_str = format!("{year:04}-{month:02}-01");
+    let (next_y, next_m) = if month >= 12 {
+        (year + 1, 1)
+    } else {
+        (year, month + 1)
+    };
+    let end_str = format!("{next_y:04}-{next_m:02}-01");
+    (
+        parse_ymd_hm_to_unix(&start_str, "00:00"),
+        parse_ymd_hm_to_unix(&end_str, "00:00") - 1,
+    )
+}
+
 fn tx_to_v1_json(conn: &rusqlite::Connection, t: &models::FamilyTransaction) -> Value {
     let v1_type = if t.tx_type == "income" { 2 } else { 3 };
     let cat_id = db::category_id_by_name_db(conn, &t.category, &t.tx_type);
     let acc_id = v1_id_from_account(&t.account_id);
-    let parts: Vec<&str> = t.date.split(' ').collect();
-    let d_part = parts.first().copied().unwrap_or("2026-12-01");
-    let t_part = parts.get(1).copied().unwrap_or("12:00");
-    let unix_ts = parse_ymd_hm_to_unix(d_part, t_part);
+    let unix_ts = tx_unix_ts(t);
     json!({
         "id": t.id.to_string(),
         "timeSequenceId": (unix_ts * 1000 + (t.id % 1000)).to_string(),
@@ -399,37 +421,141 @@ fn tx_to_v1_json(conn: &rusqlite::Connection, t: &models::FamilyTransaction) -> 
     })
 }
 
-async fn v1_transactions_list(State(state): State<AppState>) -> impl IntoResponse {
+#[derive(Debug, Default, Deserialize)]
+struct TxListQuery {
+    #[serde(default)]
+    min_time: i64,
+    #[serde(default)]
+    max_time: i64,
+    #[serde(default)]
+    start_time: i64,
+    #[serde(default)]
+    end_time: i64,
+    #[serde(default)]
+    year: i64,
+    #[serde(default)]
+    month: i64,
+    #[serde(default, rename = "type")]
+    tx_type: i32,
+    #[serde(default)]
+    category_ids: String,
+    #[serde(default)]
+    account_ids: String,
+    #[serde(default)]
+    keyword: String,
+    #[serde(default)]
+    count: usize,
+    #[serde(default)]
+    page: usize,
+}
+
+async fn v1_transactions_list(
+    State(state): State<AppState>,
+    Query(q): Query<TxListQuery>,
+) -> impl IntoResponse {
     let conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
     let merge_qpay = db::get_qpay_merge(&conn);
-    let items = match db::get_full_state(&conn) {
+    let (min_bound, max_bound) = if q.year > 0 && q.month > 0 {
+        month_unix_bounds(q.year, q.month)
+    } else {
+        let lo = q.min_time.max(q.start_time);
+        let hi = if q.max_time > 0 {
+            q.max_time
+        } else {
+            q.end_time
+        };
+        (lo, hi)
+    };
+    let cat_filter: Vec<&str> = q
+        .category_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0")
+        .collect();
+    let acc_filter: Vec<&str> = q
+        .account_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "0")
+        .collect();
+    let kw_low = q.keyword.trim().to_lowercase();
+
+    let (items, total_count) = match db::get_full_state(&conn) {
         Ok(s) => {
             let txs = if merge_qpay {
                 db::merge_qpay_transactions(s.transactions)
             } else {
                 s.transactions
             };
-            txs.iter()
+            let filtered: Vec<Value> = txs
+                .iter()
+                .filter(|t| {
+                    let ts = tx_unix_ts(t);
+                    if min_bound > 0 && ts < min_bound {
+                        return false;
+                    }
+                    if max_bound > 0 && ts > max_bound {
+                        return false;
+                    }
+                    if q.tx_type > 0 {
+                        let v1_t = if t.tx_type == "income" { 2 } else { 3 };
+                        if v1_t != q.tx_type {
+                            return false;
+                        }
+                    }
+                    if !cat_filter.is_empty() {
+                        let cid = db::category_id_by_name_db(&conn, &t.category, &t.tx_type);
+                        if !cat_filter.contains(&cid.as_str()) {
+                            return false;
+                        }
+                    }
+                    if !acc_filter.is_empty() {
+                        let aid = v1_id_from_account(&t.account_id);
+                        if !acc_filter.contains(&aid) {
+                            return false;
+                        }
+                    }
+                    !(!kw_low.is_empty()
+                        && !t.merchant.to_lowercase().contains(&kw_low)
+                        && !t.category.to_lowercase().contains(&kw_low))
+                })
                 .map(|t| tx_to_v1_json(&conn, t))
-                .collect::<Vec<_>>()
+                .collect();
+
+            let total = filtered.len();
+            let paged = if q.count > 0 && q.page > 0 {
+                let start = (q.page - 1).saturating_mul(q.count);
+                if start >= total {
+                    Vec::new()
+                } else {
+                    let end = (start + q.count).min(total);
+                    filtered[start..end].to_vec()
+                }
+            } else {
+                filtered
+            };
+            (paged, total)
         }
-        Err(_) => vec![],
+        Err(_) => (vec![], 0),
     };
     Json(json!({
         "success": true,
         "result": {
             "items": items,
             "nextTimeSequenceId": "0",
-            "totalCount": items.len()
+            "totalCount": total_count
         }
     }))
     .into_response()
 }
 
-async fn v1_transactions_list_all(State(state): State<AppState>) -> impl IntoResponse {
+async fn v1_transactions_list_all(
+    State(state): State<AppState>,
+    Query(q): Query<TxListQuery>,
+) -> impl IntoResponse {
     let conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
@@ -443,6 +569,11 @@ async fn v1_transactions_list_all(State(state): State<AppState>) -> impl IntoRes
                 s.transactions
             };
             txs.iter()
+                .filter(|t| {
+                    let ts = tx_unix_ts(t);
+                    (q.start_time == 0 || ts >= q.start_time)
+                        && (q.end_time == 0 || ts <= q.end_time)
+                })
                 .map(|t| tx_to_v1_json(&conn, t))
                 .collect::<Vec<_>>()
         }
@@ -678,8 +809,166 @@ async fn v1_transactions_delete(
     Json(json!({ "success": true, "result": true })).into_response()
 }
 
-async fn v1_amounts() -> impl IntoResponse {
-    Json(json!({ "success": true, "result": {} }))
+#[derive(Debug, Default, Deserialize)]
+struct AmountsQuery {
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
+    exclude_account_ids: String,
+    #[serde(default)]
+    exclude_category_ids: String,
+}
+
+async fn v1_amounts(
+    State(state): State<AppState>,
+    Query(q): Query<AmountsQuery>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let excl_accs: Vec<&str> = q
+        .exclude_account_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let excl_cats: Vec<&str> = q
+        .exclude_category_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let txs = db::get_full_state(&conn)
+        .map(|s| s.transactions)
+        .unwrap_or_default();
+    let mut result_map = serde_json::Map::new();
+
+    for entry in q.query.split('|').filter(|s| !s.is_empty()) {
+        let parts: Vec<&str> = entry.rsplitn(3, '_').collect();
+        if parts.len() != 3 {
+            continue;
+        }
+        let end_ts: i64 = parts[0].parse().unwrap_or(0);
+        let start_ts: i64 = parts[1].parse().unwrap_or(0);
+        let key = parts[2];
+
+        let mut inc_cents: i64 = 0;
+        let mut exp_cents: i64 = 0;
+        for t in &txs {
+            let aid = v1_id_from_account(&t.account_id);
+            if excl_accs.contains(&aid) {
+                continue;
+            }
+            let cid = db::category_id_by_name_db(&conn, &t.category, &t.tx_type);
+            if excl_cats.contains(&cid.as_str()) {
+                continue;
+            }
+            let ts = tx_unix_ts(t);
+            if (start_ts == 0 || ts >= start_ts) && (end_ts == 0 || ts <= end_ts) {
+                if t.tx_type == "income" {
+                    inc_cents += t.amount * 100;
+                } else {
+                    exp_cents += t.amount * 100;
+                }
+            }
+        }
+
+        result_map.insert(
+            key.to_string(),
+            json!({
+                "startTime": start_ts,
+                "endTime": end_ts,
+                "amounts": [
+                    {
+                        "currency": "MNT",
+                        "incomeAmount": inc_cents,
+                        "expenseAmount": exp_cents
+                    }
+                ]
+            }),
+        );
+    }
+
+    Json(json!({ "success": true, "result": Value::Object(result_map) })).into_response()
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct DailyAmountsQuery {
+    #[serde(default)]
+    start_time: i64,
+    #[serde(default)]
+    end_time: i64,
+    #[serde(default)]
+    exclude_account_ids: String,
+    #[serde(default)]
+    exclude_category_ids: String,
+}
+
+async fn v1_amounts_daily(
+    State(state): State<AppState>,
+    Query(q): Query<DailyAmountsQuery>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let excl_accs: Vec<&str> = q
+        .exclude_account_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let excl_cats: Vec<&str> = q
+        .exclude_category_ids
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let txs = db::get_full_state(&conn)
+        .map(|s| s.transactions)
+        .unwrap_or_default();
+    let mut by_day: std::collections::BTreeMap<String, (i64, i64)> =
+        std::collections::BTreeMap::new();
+
+    for t in &txs {
+        let aid = v1_id_from_account(&t.account_id);
+        if excl_accs.contains(&aid) {
+            continue;
+        }
+        let cid = db::category_id_by_name_db(&conn, &t.category, &t.tx_type);
+        if excl_cats.contains(&cid.as_str()) {
+            continue;
+        }
+        let ts = tx_unix_ts(t);
+        if (q.start_time == 0 || ts >= q.start_time) && (q.end_time == 0 || ts <= q.end_time) {
+            let ymd = tx_ymd(t).to_string();
+            let entry = by_day.entry(ymd).or_insert((0, 0));
+            if t.tx_type == "income" {
+                entry.0 += t.amount * 100;
+            } else {
+                entry.1 += t.amount * 100;
+            }
+        }
+    }
+
+    let items: Vec<Value> = by_day
+        .into_iter()
+        .map(|(date, (inc, exp))| {
+            json!({
+                "date": date,
+                "amounts": [{
+                    "currency": "MNT",
+                    "incomeAmount": inc,
+                    "expenseAmount": exp
+                }]
+            })
+        })
+        .collect();
+
+    Json(json!({ "success": true, "result": items })).into_response()
 }
 
 async fn v1_exchange_rates() -> impl IntoResponse {
@@ -1115,34 +1404,136 @@ async fn v1_import_presets_list() -> impl IntoResponse {
     Json(json!({ "success": true, "result": [] }))
 }
 
-async fn v1_statistics(State(state): State<AppState>) -> impl IntoResponse {
+#[derive(Debug, Default, Deserialize)]
+struct StatisticsQuery {
+    #[serde(default)]
+    start_time: i64,
+    #[serde(default)]
+    end_time: i64,
+    #[serde(default)]
+    keyword: String,
+    #[serde(default)]
+    start_year_month: String,
+    #[serde(default)]
+    end_year_month: String,
+}
+
+async fn v1_statistics(
+    State(state): State<AppState>,
+    Query(q): Query<StatisticsQuery>,
+) -> impl IntoResponse {
     let conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
-    let items = match db::get_full_state(&conn) {
-        Ok(s) => s
-            .transactions
-            .into_iter()
-            .map(|t| {
-                json!({
-                    "categoryId": db::category_id_by_name_db(&conn, &t.category, &t.tx_type),
-                    "accountId": v1_id_from_account(&t.account_id),
-                    "amount": t.amount * 100
-                })
+    let kw_low = q.keyword.trim().to_lowercase();
+    let mut agg: std::collections::BTreeMap<(String, String), i64> =
+        std::collections::BTreeMap::new();
+    if let Ok(s) = db::get_full_state(&conn) {
+        for t in s.transactions {
+            let ts = tx_unix_ts(&t);
+            if q.start_time > 0 && ts < q.start_time {
+                continue;
+            }
+            if q.end_time > 0 && ts > q.end_time {
+                continue;
+            }
+            if !kw_low.is_empty()
+                && !t.merchant.to_lowercase().contains(&kw_low)
+                && !t.category.to_lowercase().contains(&kw_low)
+            {
+                continue;
+            }
+            let cid = db::category_id_by_name_db(&conn, &t.category, &t.tx_type);
+            let aid = v1_id_from_account(&t.account_id).to_string();
+            *agg.entry((cid, aid)).or_insert(0) += t.amount * 100;
+        }
+    }
+    let items: Vec<Value> = agg
+        .into_iter()
+        .map(|((cid, aid), amt)| {
+            json!({
+                "categoryId": cid,
+                "accountId": aid,
+                "amount": amt
             })
-            .collect::<Vec<_>>(),
-        Err(_) => vec![],
-    };
+        })
+        .collect();
     Json(json!({
         "success": true,
         "result": {
-            "startTime": 1788220800,
-            "endTime": 1796169599,
+            "startTime": q.start_time,
+            "endTime": q.end_time,
             "items": items
         }
     }))
     .into_response()
+}
+
+async fn v1_statistics_trends(
+    State(state): State<AppState>,
+    Query(q): Query<StatisticsQuery>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let kw_low = q.keyword.trim().to_lowercase();
+    let mut by_ym: std::collections::BTreeMap<
+        (i64, i64),
+        std::collections::BTreeMap<(String, String), i64>,
+    > = std::collections::BTreeMap::new();
+
+    if let Ok(s) = db::get_full_state(&conn) {
+        for t in s.transactions {
+            if !kw_low.is_empty()
+                && !t.merchant.to_lowercase().contains(&kw_low)
+                && !t.category.to_lowercase().contains(&kw_low)
+            {
+                continue;
+            }
+            let ymd = tx_ymd(&t);
+            let ym = ymd.get(0..7).unwrap_or("2026-12");
+            if !q.start_year_month.is_empty() && ym < q.start_year_month.as_str() {
+                continue;
+            }
+            if !q.end_year_month.is_empty() && ym > q.end_year_month.as_str() {
+                continue;
+            }
+            let y: i64 = ym.get(0..4).and_then(|s| s.parse().ok()).unwrap_or(2026);
+            let m: i64 = ym.get(5..7).and_then(|s| s.parse().ok()).unwrap_or(12);
+            let cid = db::category_id_by_name_db(&conn, &t.category, &t.tx_type);
+            let aid = v1_id_from_account(&t.account_id).to_string();
+            *by_ym
+                .entry((y, m))
+                .or_default()
+                .entry((cid, aid))
+                .or_insert(0) += t.amount * 100;
+        }
+    }
+
+    let items: Vec<Value> = by_ym
+        .into_iter()
+        .map(|((y, m), map)| {
+            let arr: Vec<Value> = map
+                .into_iter()
+                .map(|((cid, aid), amt)| {
+                    json!({
+                        "categoryId": cid,
+                        "accountId": aid,
+                        "amount": amt
+                    })
+                })
+                .collect();
+            json!({
+                "year": y,
+                "month": m,
+                "items": arr
+            })
+        })
+        .collect();
+
+    Json(json!({ "success": true, "result": items })).into_response()
 }
 
 async fn v1_data_statistics(State(state): State<AppState>) -> impl IntoResponse {
@@ -1600,6 +1991,10 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
             post(v1_transactions_delete),
         )
         .route("/api/v1/transactions/amounts.json", get(v1_amounts))
+        .route(
+            "/api/v1/transactions/amounts/daily.json",
+            get(v1_amounts_daily),
+        )
         .route("/api/v1/exchange_rates/latest.json", get(v1_exchange_rates))
         .route("/api/v1/systems/version.json", get(v1_version))
         .route(
@@ -1627,6 +2022,10 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
             get(v1_import_presets_list),
         )
         .route("/api/v1/transactions/statistics.json", get(v1_statistics))
+        .route(
+            "/api/v1/transactions/statistics/trends.json",
+            get(v1_statistics_trends),
+        )
         .route("/api/v1/data/statistics.json", get(v1_data_statistics))
         .route("/api/v1/*rest", get(v1_fallback).post(v1_fallback))
         .route(
@@ -1687,4 +2086,159 @@ async fn main() {
         .await
         .expect("Failed to bind address");
     axum::serve(listener, app).await.expect("Server error");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_dashboard_amounts_daily_trends_and_month_filter() {
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        db::init_db(&conn).expect("init db");
+
+        db::insert_transaction(
+            &conn,
+            &CreateTransactionReq {
+                date: "2026-11-30 15:55".to_string(),
+                member_id: "baysaa".to_string(),
+                tx_type: "expense".to_string(),
+                amount: 10000,
+                merchant: "Номин 11-р сар".to_string(),
+                category: "Хүнс".to_string(),
+                account_id: "living".to_string(),
+                source: "PDF Import".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            },
+        )
+        .expect("insert nov tx");
+
+        db::insert_transaction(
+            &conn,
+            &CreateTransactionReq {
+                date: "2026-12-01 12:00".to_string(),
+                member_id: "baysaa".to_string(),
+                tx_type: "expense".to_string(),
+                amount: 5000,
+                merchant: "GS25".to_string(),
+                category: "Хүнс".to_string(),
+                account_id: "living".to_string(),
+                source: "OCR".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            },
+        )
+        .expect("insert dec exp");
+
+        db::insert_transaction(
+            &conn,
+            &CreateTransactionReq {
+                date: "2026-12-01 13:00".to_string(),
+                member_id: "baysaa".to_string(),
+                tx_type: "income".to_string(),
+                amount: 25000,
+                merchant: "Цалин".to_string(),
+                category: "Үндсэн цалин".to_string(),
+                account_id: "living".to_string(),
+                source: "ezBookkeeping".to_string(),
+                reimbursable: false,
+                ndsh: true,
+                items: vec![],
+            },
+        )
+        .expect("insert dec inc");
+
+        let state = AppState {
+            db: Arc::new(Mutex::new(conn)),
+            ocr_url: "http://127.0.0.1:8001".to_string(),
+            client: reqwest::Client::new(),
+        };
+        let app = build_router(state, "./public");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind");
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let base = format!("http://127.0.0.1:{port}");
+        let client = reqwest::Client::new();
+
+        // 1. by_month filter must isolate December vs November
+        let dec_resp: Value = client
+            .get(format!(
+                "{base}/api/v1/transactions/list/by_month.json?year=2026&month=12"
+            ))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(dec_resp["result"]["items"].as_array().unwrap().len(), 2);
+
+        let nov_resp: Value = client
+            .get(format!(
+                "{base}/api/v1/transactions/list/by_month.json?year=2026&month=11"
+            ))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(nov_resp["result"]["items"].as_array().unwrap().len(), 1);
+
+        // 2. amounts.json must return exact income & expense for December range
+        let (dec_s, dec_e) = month_unix_bounds(2026, 12);
+        let amt_resp: Value = client
+            .get(format!(
+                "{base}/api/v1/transactions/amounts.json?query=thisMonth_{dec_s}_{dec_e}"
+            ))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(
+            amt_resp["result"]["thisMonth"]["amounts"][0]["incomeAmount"],
+            2500000
+        );
+        assert_eq!(
+            amt_resp["result"]["thisMonth"]["amounts"][0]["expenseAmount"],
+            500000
+        );
+
+        // 3. daily.json must return daily totals for heatmap
+        let (nov_s, _) = month_unix_bounds(2026, 11);
+        let daily_resp: Value = client
+            .get(format!(
+                "{base}/api/v1/transactions/amounts/daily.json?start_time={nov_s}&end_time={dec_e}"
+            ))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(daily_resp["result"].as_array().unwrap().len(), 2);
+
+        // 4. trends.json must return November and December buckets
+        let trends_resp: Value = client
+            .get(format!(
+                "{base}/api/v1/transactions/statistics/trends.json?start_year_month=2026-11&end_year_month=2026-12"
+            ))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(trends_resp["result"].as_array().unwrap().len(), 2);
+    }
 }
