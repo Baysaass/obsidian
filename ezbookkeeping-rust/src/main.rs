@@ -54,7 +54,7 @@ async fn v1_authorize() -> impl IntoResponse {
                 "defaultCurrency": "MNT",
                 "firstDayOfWeek": 1,
                 "fiscalYearStart": 101,
-                "language": "en"
+                "language": "mn"
             }
         }
     }))
@@ -508,6 +508,172 @@ async fn v1_version() -> impl IntoResponse {
     }))
 }
 
+#[derive(Debug, Deserialize)]
+struct RecognizeTextReq {
+    text: String,
+}
+
+fn detect_category_id_from_text(lower: &str, is_income: bool) -> &'static str {
+    if is_income {
+        if lower.contains("beautytech") || lower.contains("sanaa") || lower.contains("гэрээ") {
+            return "102";
+        }
+        return "101";
+    }
+    if lower.contains("монос") || lower.contains("эм") || lower.contains("витамин") {
+        "203"
+    } else if lower.contains("живх") || lower.contains("хүүхэд") || lower.contains("оо")
+    {
+        "202"
+    } else if lower.contains("петровис")
+        || lower.contains("шатахуун")
+        || lower.contains("бензин")
+        || lower.contains("такси")
+    {
+        "205"
+    } else if lower.contains("байр")
+        || lower.contains("сөх")
+        || lower.contains("тог")
+        || lower.contains("ус")
+        || lower.contains("дулаан")
+        || lower.contains("интернет")
+    {
+        "204"
+    } else if lower.contains("claude") || lower.contains("vercel") || lower.contains("ai") {
+        "206"
+    } else {
+        "201"
+    }
+}
+
+async fn v1_recognize_text(Json(req): Json<RecognizeTextReq>) -> impl IntoResponse {
+    let raw = req.text.trim();
+    let lower = raw.to_lowercase();
+    let is_income = raw.contains('+')
+        || lower.contains("орлого")
+        || lower.contains("цалин")
+        || lower.contains("шилжүүлэн авсан");
+
+    let cleaned = raw.replace(',', "");
+    let mut amount: i64 = 0;
+    let mut digits = String::new();
+    for ch in cleaned.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+        } else if !digits.is_empty() {
+            if let Ok(v) = digits.parse::<i64>() {
+                if (100..=100_000_000).contains(&v) {
+                    amount = v;
+                    break;
+                }
+            }
+            digits.clear();
+        }
+    }
+    if amount == 0 && !digits.is_empty() {
+        amount = digits.parse::<i64>().unwrap_or(0);
+    }
+
+    let cat_id = detect_category_id_from_text(&lower, is_income);
+    let tx_type = if is_income { 2 } else { 3 };
+
+    Json(json!({
+        "success": true,
+        "result": {
+            "type": tx_type,
+            "categoryId": cat_id,
+            "sourceAccountId": "1",
+            "sourceAmount": amount * 100,
+            "comment": raw.chars().take(80).collect::<String>()
+        }
+    }))
+}
+
+async fn v1_recognize_receipt_image(
+    State(state): State<AppState>,
+    mut multipart: Multipart,
+) -> impl IntoResponse {
+    let mut file_bytes: Vec<u8> = Vec::new();
+    let mut file_name = "receipt.jpg".to_string();
+
+    while let Ok(Some(field)) = multipart.next_field().await {
+        if let Some(name) = field.file_name() {
+            file_name = name.to_string();
+        }
+        if let Ok(bytes) = field.bytes().await {
+            if !bytes.is_empty() {
+                file_bytes = bytes.to_vec();
+                break;
+            }
+        }
+    }
+
+    if file_bytes.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "success": false, "errorMessage": "Зураг эсвэл PDF олдсонгүй" })),
+        )
+            .into_response();
+    }
+
+    let part = reqwest::multipart::Part::bytes(file_bytes).file_name(file_name);
+    let form = reqwest::multipart::Form::new().part("file", part);
+
+    match state
+        .client
+        .post(format!("{}/parse", state.ocr_url))
+        .multipart(form)
+        .send()
+        .await
+    {
+        Ok(resp) if resp.status().is_success() => {
+            let parsed: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+            let total = parsed["total"].as_i64().unwrap_or(0);
+            let merchant = parsed["merchant"].as_str().unwrap_or("Баримт");
+            let source = parsed["source"].as_str().unwrap_or("OCR");
+            let lower = merchant.to_lowercase();
+            let cat_id = detect_category_id_from_text(&lower, false);
+
+            let items_summary = parsed["items"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .take(3)
+                        .filter_map(|it| it["name"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_default();
+
+            let comment = if items_summary.is_empty() {
+                format!("{merchant} [{source}]")
+            } else {
+                format!("{merchant} ({items_summary}) [{source}]")
+            };
+
+            Json(json!({
+                "success": true,
+                "result": {
+                    "type": 3,
+                    "categoryId": cat_id,
+                    "sourceAccountId": "1",
+                    "sourceAmount": total * 100,
+                    "comment": comment
+                }
+            }))
+            .into_response()
+        }
+        _ => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({
+                "success": false,
+                "errorMessage": "OCR сервис (port 8001) ажиллахгүй байна"
+            })),
+        )
+            .into_response(),
+    }
+}
+
 // --- Family Finance & RapidOCR Endpoints ---
 
 async fn get_state(State(state): State<AppState>) -> impl IntoResponse {
@@ -663,6 +829,14 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route("/api/v1/transactions/amounts.json", get(v1_amounts))
         .route("/api/v1/exchange_rates/latest.json", get(v1_exchange_rates))
         .route("/api/v1/systems/version.json", get(v1_version))
+        .route(
+            "/api/v1/llm/transactions/recognize_text.json",
+            post(v1_recognize_text),
+        )
+        .route(
+            "/api/v1/llm/transactions/recognize_receipt_image.json",
+            post(v1_recognize_receipt_image),
+        )
         // Family Finance + RapidOCR routes
         .route("/api/family/state", get(get_state))
         .route("/api/family/members", post(create_member_handler))

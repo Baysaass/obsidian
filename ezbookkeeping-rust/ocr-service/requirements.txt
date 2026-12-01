@@ -5,3 +5,4 @@ onnxruntime>=1.16.0
 pillow>=10.0.0
 pyzbar>=0.1.9
 python-multipart>=0.0.9
+pypdf>=4.0.0

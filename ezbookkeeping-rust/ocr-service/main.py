@@ -16,6 +16,11 @@ try:
 except Exception:
     qr_decode = None
 
+try:
+    from pypdf import PdfReader
+except Exception:
+    PdfReader = None
+
 from rapidocr_onnxruntime import RapidOCR
 
 app = FastAPI(title="Family Finance RapidOCR Service (Cyrillic + English)")
@@ -81,6 +86,43 @@ def health():
 @app.post("/parse", response_model=OcrResponse)
 async def parse_receipt(file: UploadFile = File(...)):
     raw_bytes = await file.read()
+
+    # Step 0: PDF text extraction (bank statement / e-barimt PDF / invoice)
+    if (file.filename and file.filename.lower().endswith(".pdf")) or raw_bytes[:4] == b"%PDF":
+        if PdfReader is None:
+            return OcrResponse(source="PDF", merchant="PDF алдаа", total=0, items=[], raw_lines=[])
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        raw_lines: List[str] = []
+        items: List[LineItemOut] = []
+        merchant: Optional[str] = None
+        total = 0
+        for page in reader.pages:
+            txt = page.extract_text() or ""
+            for line_raw in txt.splitlines():
+                line_t = line_raw.strip()
+                if not line_t:
+                    continue
+                raw_lines.append(line_t)
+                if merchant is None and len(line_t) >= 3 and not line_t.replace(" ", "").isdigit():
+                    merchant = line_t
+                m = re.search(r"([A-Za-zА-Яа-яӨөҮүЁё0-9\s\-\.\*]{2,40})\s+(\d[\d,\.]{2,})$", line_t)
+                if m:
+                    name = m.group(1).strip()
+                    price_str = m.group(2).replace(",", "").split(".")[0]
+                    if price_str.isdigit():
+                        price = int(price_str)
+                        if 100 <= price <= 50_000_000:
+                            if any(t in name.lower() for t in ["нийт", "дүн", "total", "төлөх"]):
+                                total = price
+                            else:
+                                items.append(LineItemOut(name=name, qty=1, price=price, category=guess_category(name), lowConf=False))
+        if total == 0:
+            nums = re.findall(r"\d[\d,]{2,}", "\n".join(raw_lines))
+            parsed_nums = [int(n.replace(",", "")) for n in nums if n.replace(",", "").isdigit()]
+            if parsed_nums:
+                total = max(p for p in parsed_nums if p <= 50_000_000) if any(p <= 50_000_000 for p in parsed_nums) else 0
+        return OcrResponse(source="PDF Parser", merchant=merchant or "PDF Баримт", total=total, items=items, raw_lines=raw_lines[:30])
+
     img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
 
     # Step 1: Fast QR check (e-Barimt QR, 0% OCR CPU)
