@@ -8,7 +8,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use models::{CreateTransactionReq, DepositGoalReq};
+use models::{CreateMemberReq, CreateTransactionReq, DepositGoalReq};
 use rusqlite::Connection;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -218,6 +218,20 @@ async fn create_transaction(
     }
 }
 
+async fn create_member_handler(
+    State(state): State<AppState>,
+    Json(req): Json<CreateMemberReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::insert_member(&conn, &req.name, &req.role) {
+        Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
 async fn deposit_goal_handler(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -306,6 +320,7 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         .route("/api/v1/systems/version.json", get(v1_version))
         // Family Finance + RapidOCR routes
         .route("/api/family/state", get(get_state))
+        .route("/api/family/members", post(create_member_handler))
         .route("/api/family/transactions", post(create_transaction))
         .route("/api/family/goals/:id/deposit", post(deposit_goal_handler))
         .route("/api/family/ocr", post(ocr_parse_handler))

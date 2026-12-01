@@ -6,7 +6,7 @@ mod db;
 #[path = "../src/models.rs"]
 mod models;
 
-use models::{CreateTransactionReq, DepositGoalReq, ReceiptLineItem};
+use models::{CreateMemberReq, CreateTransactionReq, DepositGoalReq, ReceiptLineItem};
 
 #[test]
 fn test_init_and_transaction_flow() {
@@ -66,4 +66,11 @@ fn test_init_and_transaction_flow() {
     db::deposit_goal(&conn, 1, dep.amount).expect("deposit goal");
     let after_goal = db::get_full_state(&conn).expect("get state after goal");
     assert_eq!(after_goal.goals[0].current, 8700000);
+
+    let mem_req: CreateMemberReq =
+        serde_json::from_str(r#"{"name": "Болд", "role": "member"}"#).expect("parse member");
+    let mem_id = db::insert_member(&conn, &mem_req.name, &mem_req.role).expect("insert member");
+    assert!(mem_id.starts_with("m_"));
+    let after_mem = db::get_full_state(&conn).expect("get state after member");
+    assert_eq!(after_mem.members.len(), 3);
 }

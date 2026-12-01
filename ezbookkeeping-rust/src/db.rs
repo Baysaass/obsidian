@@ -419,3 +419,23 @@ pub fn deposit_goal(conn: &Connection, goal_id: i64, amount: i64) -> Result<()> 
     )?;
     Ok(())
 }
+
+pub fn insert_member(conn: &Connection, name: &str, role: &str) -> Result<String> {
+    let id = format!(
+        "m_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    );
+    let role_label = if role == "member" {
+        "Гишүүн"
+    } else {
+        "Хязгаарлагдмал"
+    };
+    conn.execute(
+        "INSERT INTO members (id, name, role, role_label, color) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, name, role, role_label, "info"],
+    )?;
+    Ok(id)
+}

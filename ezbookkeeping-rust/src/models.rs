@@ -121,3 +121,10 @@ pub struct CreateTransactionReq {
 pub struct DepositGoalReq {
     pub amount: i64,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateMemberReq {
+    pub name: String,
+    pub role: String,
+}
