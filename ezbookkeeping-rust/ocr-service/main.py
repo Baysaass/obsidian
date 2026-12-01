@@ -145,78 +145,186 @@ async def parse_receipt(file: UploadFile = File(...)):
 
     img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
 
-    # Step 1: Fast QR check (e-Barimt QR, 0% OCR CPU)
-    if qr_decode is not None:
-        decoded_qrs = qr_decode(img)
-        for qr in decoded_qrs:
-            qr_text = qr.data.decode("utf-8", errors="ignore")
-            nums = re.findall(r"\d+(?:\.\d+)?", qr_text)
-            if qr_text and nums:
-                return OcrResponse(
-                    source="e-Barimt QR",
-                    merchant="И-Баримт QR",
-                    total=int(float(nums[-1])) if nums else 0,
-                    items=[],
-                    raw_lines=[qr_text],
-                )
-
-    # Step 2: Resize image to save CPU on small VPS
+    # Step 1: Resize image to save CPU on small VPS (keep QR text if present, but always run OCR for merchant/items/total)
     img_small = resize_for_cpu(img, max_width=1280)
     buf = io.BytesIO()
     img_small.save(buf, format="JPEG", quality=88)
 
     result, _ = ocr_engine(buf.getvalue())
     raw_lines: List[str] = []
-    items: List[LineItemOut] = []
-    merchant: Optional[str] = None
-    total = 0
-
+    confs: List[float] = []
     if result:
         for line in result:
             text = str(line[1]).strip()
             conf = float(line[2]) if len(line) > 2 else 0.9
-            if not text:
-                continue
-            raw_lines.append(text)
-            if merchant is None and len(text) >= 3 and not text.replace(" ", "").isdigit():
+            if text:
+                raw_lines.append(text)
+                confs.append(conf)
+
+    # Filter out bank watermarks & tax/header metadata when picking merchant name
+    bank_noise = ("голомт", "гопомт", "сголомт", "топомт", "хаан банк", "сайн сайхны", "ххк", "ддтд", "aatд", "ттд", "tt1i", "огноо", "касс", "талон", "orhoo", "kacc", "6apaa")
+    merchant: Optional[str] = None
+    for text in raw_lines:
+        low = text.lower()
+        if len(text) >= 3 and not text.replace(" ", "").replace(".", "").isdigit():
+            if (
+                not any(b in low for b in bank_noise)
+                and not re.match(r"^\d{4}[/\-]\d{2}", text)
+                and not re.match(r"^[\d:]+$", text)
+            ):
                 merchant = text
+                break
 
-            # Extract trailing price on receipt line
-            m = re.search(r"([A-Za-zА-Яа-яӨөҮүЁё0-9\s\-\.\*]{2,40})\s+(\d[\d,\.]{2,})$", text)
-            if m:
-                name = m.group(1).strip()
-                price_str = m.group(2).replace(",", "").split(".")[0]
-                if price_str.isdigit():
-                    price = int(price_str)
-                    if 100 <= price <= 50_000_000:
-                        if any(t in name.lower() for t in ["нийт", "дүн", "total", "төлөх"]):
-                            total = price
-                        else:
-                            items.append(
-                                LineItemOut(
-                                    name=name,
-                                    qty=1,
-                                    price=price,
-                                    category=guess_category(name),
-                                    lowConf=conf < 0.80,
-                                )
-                            )
+    vat_or_noise_kw = (
+        "нөат",
+        "нат-гй",
+        "нөат-гүй",
+        "hat",
+        "vat",
+        "ддтд",
+        "aatд",
+        "ттд",
+        "сугалаа",
+        "суг:",
+        "cyr:",
+        "rrn",
+        "card",
+        "карт",
+        "талон",
+        "касс",
+        "wifi",
+        "password",
+    )
+    total_label_kw = (
+        "ebarimt",
+        "еbarimt",
+        "илгээх",
+        "им3",
+        "иm3",
+        "нийт дүн",
+        "төлөх",
+        "amount",
+        "total",
+        "нийт",
+    )
 
+    def extract_money(s: str) -> Optional[int]:
+        # Prefer comma-formatted thousands (5,000 or 7,200) or decimals (7200.00)
+        for m_num in re.finditer(r"\b(\d{1,3}(?:,\d{3})+|\d{3,7})(?:\.\d{1,3})?\b", s):
+            val_str = m_num.group(1).replace(",", "")
+            if val_str.isdigit():
+                v = int(val_str)
+                if 100 <= v <= 50_000_000:
+                    return v
+        return None
+
+    def is_vat_or_noise(s: str) -> bool:
+        low = s.lower()
+        return any(k in low for k in vat_or_noise_kw)
+
+    total = 0
+    items: List[LineItemOut] = []
+
+    # Pass 1: Extract explicit total labels (same line or next line)
+    for idx, text in enumerate(raw_lines):
+        low = text.lower()
+        if is_vat_or_noise(text):
+            continue
+        if any(lbl in low for lbl in total_label_kw) and "тоо/д" not in low:
+            amt = extract_money(text)
+            if amt is None and idx + 1 < len(raw_lines) and not is_vat_or_noise(raw_lines[idx + 1]):
+                amt = extract_money(raw_lines[idx + 1])
+            if amt is not None:
+                # Prefer ebarimt / илгээх / нийт дүн over generic amount
+                if total == 0 or any(p in low for p in ("ebarimt", "еbarimt", "илгээх", "нийт")):
+                    total = amt
+
+    # Pass 2: Extract line items (e.g. "7,200 * 1 = 7,200" or "Name 4,500")
+    for idx, text in enumerate(raw_lines):
+        conf = confs[idx]
+        low = text.lower()
+        if is_vat_or_noise(text) or any(lbl in low for lbl in total_label_kw):
+            continue
+
+        # Pattern A: "7,200~1=7,200" or "7,200 * 1 = 7,200"
+        m_mul = re.search(r"(\d[\d,]*)\s*[*xX×~]\s*(\d+)\s*=\s*(\d[\d,]*)", text)
+        if m_mul:
+            unit_p = int(m_mul.group(1).replace(",", ""))
+            qty_v = max(1, int(m_mul.group(2)))
+            line_tot = int(m_mul.group(3).replace(",", ""))
+            if 100 <= line_tot <= 50_000_000:
+                if total == 0:
+                    total = line_tot
+                item_name = "Бараа"
+                if idx > 0 and not is_vat_or_noise(raw_lines[idx - 1]) and not raw_lines[idx - 1].replace(".", "").isdigit():
+                    item_name = raw_lines[idx - 1]
+                items.append(
+                    LineItemOut(
+                        name=item_name,
+                        qty=qty_v,
+                        price=unit_p,
+                        category=guess_category(item_name),
+                        lowConf=conf < 0.80,
+                    )
+                )
+            continue
+
+        # Pattern B: "Product Name   5,000" on same line (ignore header IDs like "MEPKYPИ 7609252" or dates)
+        m_line = re.search(r"^([A-Za-zА-Яа-яӨөҮүЁё][A-Za-zА-Яа-яӨөҮүЁё0-9\s\-\.\*]{1,40})\s+(\d{1,3}(?:,\d{3})+|\d{3,6}(?:\.\d{2})?)$", text)
+        if m_line:
+            name = m_line.group(1).strip()
+            name_low = name.lower()
+            if any(b in name_low for b in bank_noise) or name_low in ("mepkypи", "меркури", "no", "cyr", "суг", "им3 4yн", "иm3 4yн"):
+                continue
+            price_str = m_line.group(2).replace(",", "").split(".")[0]
+            if price_str.isdigit():
+                price = int(price_str)
+                if 100 <= price <= 50_000_000:
+                    items.append(
+                        LineItemOut(
+                            name=name,
+                            qty=1,
+                            price=price,
+                            category=guess_category(name),
+                            lowConf=conf < 0.80,
+                        )
+                    )
+
+    # Pass 3: Fallback total from comma-formatted integers or decimals (excluding VAT/noise lines)
     if total == 0 and items:
         total = sum(i.qty * i.price for i in items)
 
     if total == 0 and raw_lines:
-        # Handle amounts like "2500.00₮" or "2500.007" (where ₮ is misread as 7)
         candidates: List[int] = []
-        for line_t in raw_lines:
-            for m_dec in re.finditer(r"(\d[\d,]*)\.\d{2,3}\b", line_t):
-                val_str = m_dec.group(1).replace(",", "")
-                if val_str.isdigit():
-                    v = int(val_str)
+        for idx, line_t in enumerate(raw_lines):
+            if is_vat_or_noise(line_t):
+                continue
+            if idx > 0 and is_vat_or_noise(raw_lines[idx - 1]):
+                continue
+            for m_num in re.finditer(r"\b(\d{1,3}(?:,\d{3})+)\b|\b(\d[\d,]*)\.\d{2,3}\b", line_t):
+                raw_val = (m_num.group(1) or m_num.group(2) or "").replace(",", "")
+                if raw_val.isdigit():
+                    v = int(raw_val)
                     if 100 <= v <= 50_000_000:
                         candidates.append(v)
         if candidates:
             total = max(candidates)
+
+    # Pass 4: If total > 0 but items is empty, try to pick descriptive product line for single-item receipt
+    if total > 0 and not items:
+        for text in raw_lines:
+            low = text.lower()
+            if any(k in low for k in ["лааз", "ундаа", "сүү", "талх", "кофе", "цай", "шампунь", "саван", "дэвтэр", "живх", "sugar", "zero"]):
+                items.append(
+                    LineItemOut(
+                        name=text,
+                        qty=1,
+                        price=total,
+                        category=guess_category(text),
+                        lowConf=False,
+                    )
+                )
+                break
 
     return OcrResponse(
         source="RapidOCR (Cyrillic+EN)",

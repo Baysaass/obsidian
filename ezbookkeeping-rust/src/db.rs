@@ -1,7 +1,7 @@
 use crate::models::{
-    CashflowForecast, CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember,
-    FamilyState, FamilyTransaction, InsightAlert, InsightsResponse, ProductCatalogEntry,
-    ProductSummary, ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal, UpcomingBillInfo,
+    CashflowForecast, CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember, FamilyState,
+    FamilyTransaction, InsightAlert, InsightsResponse, ProductCatalogEntry, ProductSummary,
+    ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal, UpcomingBillInfo,
 };
 use rusqlite::{params, Connection, Result};
 use std::collections::{BTreeMap, HashMap};
@@ -1185,7 +1185,10 @@ pub fn analyze_insights(conn: &Connection, today_ymd: &str) -> Result<InsightsRe
         if avg >= 1000 && cur_amt > avg {
             let pct = ((cur_amt - avg) * 100) / avg;
             if pct >= 20 {
-                let label = display_name_map.get(kw).cloned().unwrap_or_else(|| kw.clone());
+                let label = display_name_map
+                    .get(kw)
+                    .cloned()
+                    .unwrap_or_else(|| kw.clone());
                 alerts.push(InsightAlert {
                     kind: "spike".to_string(),
                     severity: "warning".to_string(),

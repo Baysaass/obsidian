@@ -305,3 +305,121 @@ fn test_qpay_split_merge_and_bank_fee_category() {
     assert!(qpay_merged.merchant.contains("Улаанбаатар Кофе Калчур"));
     assert!(qpay_merged.merchant.contains("2475₮ + хураамж 25₮"));
 }
+
+#[test]
+fn test_product_catalog_and_ai_insights() {
+    let conn = Connection::open_in_memory().expect("open in-memory db");
+    db::init_db(&conn).expect("init db");
+
+    // 1. Product catalog from Номин and Имарт
+    let n1 = db::record_catalog_items(
+        &conn,
+        "Номин",
+        "2026-11-10 12:00",
+        &[
+            ReceiptLineItem {
+                name: "Сүү 1л".to_string(),
+                qty: 2,
+                price: 4200,
+                category: "Хүнс".to_string(),
+                low_conf: false,
+            },
+            ReceiptLineItem {
+                name: "Шампунь".to_string(),
+                qty: 1,
+                price: 14500,
+                category: "Хүүхэд & Гэр".to_string(),
+                low_conf: false,
+            },
+        ],
+    )
+    .expect("record nomin");
+    assert_eq!(n1, 2);
+
+    db::record_catalog_items(
+        &conn,
+        "Имарт",
+        "2026-12-01 14:00",
+        &[ReceiptLineItem {
+            name: "Сүү 1л".to_string(),
+            qty: 1,
+            price: 4600,
+            category: "Хүнс".to_string(),
+            low_conf: false,
+        }],
+    )
+    .expect("record emart");
+
+    let (items, summary) = db::query_product_catalog(&conn, "Сүү", "").expect("query catalog");
+    assert_eq!(items.len(), 2);
+    assert_eq!(summary.len(), 1);
+    assert_eq!(summary[0].min_price, 4200);
+    assert_eq!(summary[0].max_price, 4600);
+    assert_eq!(summary[0].avg_price, 4400);
+    assert_eq!(summary[0].last_store, "Имарт");
+
+    // 2. Spike detection: СӨХ in 2026-10, 2026-11 = 50,000₮; 2026-12 = 75,000₮ (+50%)
+    for (d, amt) in [
+        ("2026-10-05 10:00", 50000),
+        ("2026-11-05 10:00", 50000),
+        ("2026-12-01 10:00", 75000),
+    ] {
+        db::insert_transaction(
+            &conn,
+            &CreateTransactionReq {
+                date: d.to_string(),
+                member_id: "baysaa".to_string(),
+                tx_type: "expense".to_string(),
+                amount: amt,
+                merchant: "СӨХ төлбөр".to_string(),
+                category: "Байр & Коммунал".to_string(),
+                account_id: "living".to_string(),
+                source: "PDF Import".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            },
+        )
+        .expect("insert sox");
+    }
+
+    // 3. Duplicate charge detection: Netflix charged twice in 2026-12
+    for d in ["2026-12-01 08:00", "2026-12-01 08:05"] {
+        db::insert_transaction(
+            &conn,
+            &CreateTransactionReq {
+                date: d.to_string(),
+                member_id: "baysaa".to_string(),
+                tx_type: "expense".to_string(),
+                amount: 35000,
+                merchant: "Netflix".to_string(),
+                category: "AI & Багаж".to_string(),
+                account_id: "living".to_string(),
+                source: "PDF Import".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            },
+        )
+        .expect("insert netflix");
+    }
+
+    // 4. Insert upcoming bill on day 3 (450,000₮) and lower living balance to trigger 7-day cashflow forecast shortfall
+    conn.execute(
+        "INSERT INTO recurring_items (kind, name, amount, day, account_id, category, paid, paused)
+         VALUES ('bill', 'Байр & СӨХ', 450000, 3, 'living', 'Байр & Коммунал', 0, 0)",
+        [],
+    )
+    .expect("insert upcoming bill");
+    conn.execute(
+        "UPDATE accounts SET balance = 50000 WHERE id = 'living'",
+        [],
+    )
+    .expect("set low living balance");
+
+    let insights = db::analyze_insights(&conn, "2026-12-01").expect("analyze insights");
+    assert!(insights.alerts.iter().any(|a| a.kind == "spike"));
+    assert!(insights.alerts.iter().any(|a| a.kind == "duplicate"));
+    assert!(insights.cashflow_forecast.upcoming_total > 50000);
+    assert!(insights.cashflow_forecast.shortfall > 0);
+}

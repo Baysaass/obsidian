@@ -855,7 +855,9 @@ async fn v1_recognize_receipt_image(
                     "categoryId": cat_id,
                     "sourceAccountId": "1",
                     "sourceAmount": total * 100,
-                    "comment": comment
+                    "comment": comment,
+                    "storeName": merchant,
+                    "items": parsed["items"]
                 }
             }))
             .into_response()
@@ -1391,6 +1393,151 @@ async fn family_set_qpay_merge(
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SplitReceiptReq {
+    store_name: String,
+    #[serde(default)]
+    time: i64,
+    #[serde(default)]
+    source_account_id: String,
+    #[serde(default)]
+    member_id: String,
+    items: Vec<models::ReceiptLineItem>,
+}
+
+async fn family_split_receipt(
+    State(state): State<AppState>,
+    Json(req): Json<SplitReceiptReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let now_ts = if req.time > 0 {
+        req.time
+    } else {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(1796112000)
+    };
+    let date_str = unix_to_ymd_hm(now_ts);
+    let account_id = account_id_from_v1(&req.source_account_id).to_string();
+    let member_id = if req.member_id.trim().is_empty() {
+        "baysaa".to_string()
+    } else {
+        req.member_id.clone()
+    };
+    let store = if req.store_name.trim().is_empty() {
+        "Дэлгүүр".to_string()
+    } else {
+        req.store_name.trim().to_string()
+    };
+
+    let catalog_count = db::record_catalog_items(&conn, &store, &date_str, &req.items).unwrap_or(0);
+
+    let mut by_cat: std::collections::BTreeMap<String, Vec<models::ReceiptLineItem>> =
+        std::collections::BTreeMap::new();
+    for it in &req.items {
+        if it.price <= 0 {
+            continue;
+        }
+        let cat = if it.category.trim().is_empty() {
+            "Хүнс".to_string()
+        } else {
+            it.category.clone()
+        };
+        by_cat.entry(cat).or_default().push(it.clone());
+    }
+
+    let mut created_count = 0usize;
+    for (cat, group_items) in by_cat {
+        let group_amount: i64 = group_items.iter().map(|i| i.qty.max(1) * i.price).sum();
+        if group_amount <= 0 {
+            continue;
+        }
+        let names = group_items
+            .iter()
+            .map(|i| i.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let tx_req = CreateTransactionReq {
+            date: date_str.clone(),
+            member_id: member_id.clone(),
+            tx_type: "expense".to_string(),
+            amount: group_amount,
+            merchant: format!("{store} ({names})"),
+            category: cat,
+            account_id: account_id.clone(),
+            source: "Receipt Split".to_string(),
+            reimbursable: false,
+            ndsh: false,
+            items: group_items,
+        };
+        if db::insert_transaction(&conn, &tx_req).is_ok() {
+            created_count += 1;
+        }
+    }
+
+    Json(json!({
+        "createdCount": created_count,
+        "catalogCount": catalog_count
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct CatalogQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    store: String,
+}
+
+async fn family_catalog(
+    State(state): State<AppState>,
+    Query(q): Query<CatalogQuery>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::query_product_catalog(&conn, &q.q, &q.store) {
+        Ok((items, summary)) => Json(json!({
+            "items": items,
+            "summary": summary
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn family_insights(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(1796112000);
+    let ymd_hm = unix_to_ymd_hm(now_ts);
+    let today_ymd = ymd_hm.get(0..10).unwrap_or("2026-12-01");
+    match db::analyze_insights(&conn, today_ymd) {
+        Ok(res) => Json(res).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
 pub fn build_router(state: AppState, dist_dir: &str) -> Router {
     let desktop_html = ServeFile::new(format!("{dist_dir}/desktop.html"));
     let mobile_html = ServeFile::new(format!("{dist_dir}/mobile.html"));
@@ -1504,6 +1651,12 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
             "/api/family/qpay_merge",
             get(family_get_qpay_merge).post(family_set_qpay_merge),
         )
+        .route(
+            "/api/family/transactions/split_receipt",
+            post(family_split_receipt),
+        )
+        .route("/api/family/catalog", get(family_catalog))
+        .route("/api/family/insights", get(family_insights))
         // Bundled Vue 3 UI
         .nest_service("/", ServeDir::new(dist_dir))
         .layer(CorsLayer::permissive())
