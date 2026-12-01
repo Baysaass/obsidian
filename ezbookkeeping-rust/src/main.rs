@@ -745,16 +745,26 @@ async fn v1_parse_import(
                     let unix_ts = parse_ymd_hm_to_unix(date, time_str);
                     let cat_id = it["category_id"].as_str().unwrap_or("201");
                     let cat_name = it["category_name"].as_str().unwrap_or("Хүнс");
+                    let acc_id = it["account_id"].as_str().unwrap_or("1");
+                    let acc_name = it["account_name"]
+                        .as_str()
+                        .unwrap_or("1. Living (Өрхийн Суурь)");
+                    let cp_acct = it["counterparty_account"].as_str().unwrap_or("");
                     let amount_cents = it["amount_cents"].as_i64().unwrap_or(0);
-                    let comment = it["comment"].as_str().unwrap_or("");
+                    let raw_comment = it["comment"].as_str().unwrap_or("");
+                    let comment = if cp_acct.is_empty() {
+                        raw_comment.to_string()
+                    } else {
+                        format!("{raw_comment} [Данс: {cp_acct}]")
+                    };
                     json!({
                         "type": v1_type,
                         "categoryId": cat_id,
                         "originalCategoryName": cat_name,
                         "time": unix_ts,
                         "utcOffset": 480,
-                        "sourceAccountId": "1",
-                        "originalSourceAccountName": "1. Living (Өрхийн Суурь)",
+                        "sourceAccountId": acc_id,
+                        "originalSourceAccountName": acc_name,
                         "originalSourceAccountCurrency": "MNT",
                         "destinationAccountId": "0",
                         "sourceAmount": amount_cents,

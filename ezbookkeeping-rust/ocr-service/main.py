@@ -211,11 +211,26 @@ class StatementTxOut(BaseModel):
     tx_type: str  # "income" or "expense"
     date: str     # YYYY-MM-DD
     time: str     # HH:MM
-    amount: int   # MNT integer (or * 100 in Rust)
+    branch: str
+    account_id: str
+    account_name: str
+    counterparty_account: str
+    amount: int   # MNT integer
     amount_cents: int
     comment: str
     category_id: str
     category_name: str
+
+
+def detect_account_from_row(branch: str, desc: str) -> tuple[str, str]:
+    low = desc.lower()
+    if any(k in low for k in ["mobbin", "gemini", "domain", "claude", "vercel"]):
+        return ("4", "4. Growth (Өсөлт & Багаж)")
+    if any(k in low for k in ["бэлтгэлийн төлбөр", "zen", "medimpex", "барааны төлбөр", "nema", "logo"]):
+        return ("3", "3. Contract & Studio")
+    if branch == "5557" or "хадгаламж" in low:
+        return ("2", "2. Vault (Хөрөнгө & Хамгаалалт)")
+    return ("1", "1. Living (Өрхийн Суурь)")
 
 
 def categorize_khanbank_tx(desc: str, is_income: bool) -> tuple[str, str]:
@@ -223,7 +238,7 @@ def categorize_khanbank_tx(desc: str, is_income: bool) -> tuple[str, str]:
     if is_income:
         if any(k in low for k in ["цалин", "salary", "практикал"]):
             return ("101", "Үндсэн цалин")
-        if any(k in low for k in ["бэлтгэлийн төлбөр", "zen", "medimpex", "барааны төлбөр", "nema", "gulgaanii"]):
+        if any(k in low for k in ["бэлтгэлийн төлбөр", "zen", "medimpex", "барааны төлбөр", "nema", "gulgaanii", "logo"]):
             return ("102", "Гэрээт & Бизнес")
         return ("103", "Бусад орлого")
 
@@ -245,6 +260,7 @@ def categorize_khanbank_tx(desc: str, is_income: bool) -> tuple[str, str]:
 KHAN_ROW_RE = re.compile(
     r"^\s*(\d+)\s+(\d{4}/\d{2}/\d{2})\s+(\d{2}:\d{2})\s+(\d+)\s+([\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*(.*)$"
 )
+TRAILING_ACCT_RE = re.compile(r"^(.*?)\s+(\d{9,12})\s*$")
 
 
 def parse_khanbank_lines(lines: List[str]) -> List[StatementTxOut]:
@@ -261,28 +277,47 @@ def parse_khanbank_lines(lines: List[str]) -> List[StatementTxOut]:
                 results.append(current)
             date_str = m.group(2).replace("/", "-")
             time_str = m.group(3)
+            branch = m.group(4)
             amt_raw = float(m.group(6).replace(",", ""))
             is_income = amt_raw > 0
             abs_cents = int(round(abs(amt_raw) * 100))
             abs_int = int(round(abs(amt_raw)))
-            desc = m.group(8).strip()
-            cat_id, cat_name = categorize_khanbank_tx(desc, is_income)
+            raw_desc = m.group(8).strip()
+            cp_acct = ""
+            m_acct = TRAILING_ACCT_RE.match(raw_desc)
+            if m_acct:
+                raw_desc = m_acct.group(1).strip()
+                cp_acct = m_acct.group(2)
+            cat_id, cat_name = categorize_khanbank_tx(raw_desc, is_income)
+            acc_id, acc_name = detect_account_from_row(branch, raw_desc)
             current = StatementTxOut(
                 tx_type="income" if is_income else "expense",
                 date=date_str,
                 time=time_str,
+                branch=branch,
+                account_id=acc_id,
+                account_name=acc_name,
+                counterparty_account=cp_acct,
                 amount=abs_int,
                 amount_cents=abs_cents,
-                comment=desc,
+                comment=raw_desc,
                 category_id=cat_id,
                 category_name=cat_name,
             )
         elif current is not None:
             # Continuation of multi-line description
-            current.comment = (current.comment + " " + line).strip()
+            combined = (current.comment + " " + line).strip()
+            m_acct = TRAILING_ACCT_RE.match(combined)
+            if m_acct:
+                combined = m_acct.group(1).strip()
+                current.counterparty_account = m_acct.group(2)
+            current.comment = combined
             cat_id, cat_name = categorize_khanbank_tx(current.comment, current.tx_type == "income")
+            acc_id, acc_name = detect_account_from_row(current.branch, current.comment)
             current.category_id = cat_id
             current.category_name = cat_name
+            current.account_id = acc_id
+            current.account_name = acc_name
 
     if current is not None:
         results.append(current)
