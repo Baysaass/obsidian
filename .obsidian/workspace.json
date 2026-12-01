@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "2026-12-01"
+              "title": "2026-11-30"
             }
           }
         ]
@@ -109,7 +109,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -128,7 +128,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -171,7 +171,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -246,17 +246,40 @@
   },
   "active": "9eae43e531f914ea",
   "lastOpenFiles": [
-    "MY_OS_Vault/03 - PROJECTS/Personal Products/family-finance-prototype.html",
+    "ezbookkeeping/node_modules/@jest/transform/node_modules/graceful-fs/LICENSE",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/dist/visitor-keys.d.ts",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/dist/index.d.ts",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/dist/eslint-visitor-keys.d.cts",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/dist/eslint-visitor-keys.cjs",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/dist",
+    "ezbookkeeping/node_modules/espree/node_modules/eslint-visitor-keys/LICENSE",
+    "ezbookkeeping/node_modules/test-exclude/node_modules/glob/node_modules/minimatch/dist/esm/unescape.js.map",
+    "ezbookkeeping/node_modules/test-exclude/node_modules/glob/node_modules/minimatch/dist/esm/unescape.js",
+    "ezbookkeeping/node_modules/test-exclude/node_modules/glob/node_modules/minimatch/dist/esm/unescape.d.ts",
+    "ezbookkeeping/node_modules/test-exclude/node_modules/glob/node_modules/minimatch/dist/esm/unescape.d.ts.map",
+    "ezbookkeeping/node_modules/@sinonjs/commons/lib/prototypes/README.md",
+    "ezbookkeeping/node_modules/diff/CONTRIBUTING.md",
+    "ezbookkeeping/skills/ezbookkeeping/SKILL.md",
+    "ezbookkeeping/public/img/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_portrait.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_portrait.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_landscape.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_landscape.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Pro__iPhone_17__iPhone_16_Pro_portrait.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Pro__iPhone_17__iPhone_16_Pro_landscape.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Pro_Max__iPhone_16_Pro_Max_portrait.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Pro_Max__iPhone_16_Pro_Max_landscape.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Air__iPhone_16_Plus__iPhone_15_Pro_Max__iPhone_15_Plus__iPhone_14_Pro_Max_portrait.png",
+    "ezbookkeeping/public/img/splash_screens/iPhone_17_Air__iPhone_16_Plus__iPhone_15_Pro_Max__iPhone_15_Plus__iPhone_14_Pro_Max_landscape.png",
+    "ezbookkeeping/README.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
     "MY_OS_Vault/03 - PROJECTS/Personal Products/Family Finance App - Web Requirements (PRD).md",
     "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
-    "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
     "MY_OS_Vault/03 - PROJECTS/Zen tarot/Zen idea.md",
     "MY_OS_Vault/03 - PROJECTS/Projects Dashboard.md",
     "MY_OS_Vault/03 - PROJECTS/Zen tarot/Untitled.md",
     "MY_OS_Vault/03 - PROJECTS/Personal Products/baysaass Portfolio.md",
     "MY_OS_Vault/03 - PROJECTS/Personal Products/Brand Auditor.md",
     "MY_OS_Vault/03 - PROJECTS/Personal Products/Personal Apps Lab.md",
-    "MY_OS_Vault/03 - PROJECTS/Zen tarot",
     "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
     "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
@@ -265,23 +288,10 @@
     "MY_OS_Vault/04 - TASKS/Daily Action Tasks (Өдөр Бүрийн Нарийвчилсан Төлөвлөгөө).md",
     "2026-11-29.md",
     "MY_OS_Vault/08 - REVIEWS/2027 Annual Plan (Ирэх Жилийн Нарийвчилсан Төлөвлөгөө).md",
-    "~$_OS_Master_Plan_2027-2031.docx",
-    "MY_OS_Master_Plan_2027-2031.docx",
     "MY_OS_Vault/00 - HOME/Master Plan & Family Docs (Нэгдсэн Баримт Бичиг).md",
     "MY_OS_Vault/02 - AREAS/07 - Finance/Income Expansion Strategy (Орлогын Эх Үүсвэр Нэмэгдүүлэх Төлөвлөгөө).md",
     "MY_OS_Vault/02 - AREAS/07 - Finance/Asset Roadmap (Байр, Машин & Өрхийн Санхүү).md",
     "MY_OS_Vault/02 - AREAS/05 - Personal Development/Personal Development.md",
-    "MY_OS_Vault/02 - AREAS/04 - Personal Products/Personal Products.md",
-    "MY_OS_Vault/01 - INBOX/Inbox.md",
-    "MY_OS_Vault/02 - AREAS/01 - Career/Career Crossroads (Өсөлт vs Уурхай vs Freelance).md",
-    "MY_OS_Vault/02 - AREAS/06 - Family & Life/Family Master Plan (Гэр Бүлийн Нэгдсэн Төлөвлөгөө).md",
-    "Untitled.canvas",
-    "copilot/copilot-conversations",
-    "copilot/skills/json-canvas/LICENSE",
-    "copilot/skills/json-canvas/references",
-    "copilot/skills/json-canvas",
-    "copilot/skills/obsidian-bases/LICENSE",
-    "copilot/skills/obsidian-bases/references",
-    "copilot/skills/obsidian-bases"
+    "Untitled.canvas"
   ]
 }
