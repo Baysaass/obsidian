@@ -89,8 +89,7 @@
               "title": "notebook-navigator"
             }
           }
-        ],
-        "currentTab": 1
+        ]
       }
     ],
     "direction": "horizontal",
@@ -245,7 +244,7 @@
       "obsidian-git:Open Git source control": false
     }
   },
-  "active": "9eae43e531f914ea",
+  "active": "c2584c5bde7220ef",
   "lastOpenFiles": [
     "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
