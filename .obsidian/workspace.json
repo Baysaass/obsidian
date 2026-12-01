@@ -11,14 +11,13 @@
             "id": "56afcbb79bb5ef8c",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "bases",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
-                "mode": "source",
-                "source": false
+                "file": "Untitled.base",
+                "viewName": "View"
               },
-              "icon": "lucide-file",
-              "title": "2026-11-30"
+              "icon": "lucide-table",
+              "title": "Untitled"
             }
           }
         ]
@@ -171,7 +170,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
+                "file": "Untitled.base",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -181,47 +180,17 @@
             }
           },
           {
-            "id": "f506465418082c8d",
+            "id": "352650ec0c6b60cc",
             "type": "leaf",
             "state": {
               "type": "calendar",
               "state": {},
-              "icon": "lucide-ghost",
-              "title": "calendar"
-            }
-          },
-          {
-            "id": "3206456b2dadd407",
-            "type": "leaf",
-            "state": {
-              "type": "copilot-agent-chat-view",
-              "state": {},
-              "icon": "lucide-ghost",
-              "title": "copilot-agent-chat-view"
-            }
-          },
-          {
-            "id": "e18cd9aafee6e157",
-            "type": "leaf",
-            "state": {
-              "type": "advanced-tables-toolbar",
-              "state": {},
-              "icon": "lucide-ghost",
-              "title": "advanced-tables-toolbar"
-            }
-          },
-          {
-            "id": "a340ac497e2d7b86",
-            "type": "leaf",
-            "state": {
-              "type": "git-view",
-              "state": {},
-              "icon": "git-pull-request",
-              "title": "Source Control"
+              "icon": "calendar-with-checkmark",
+              "title": "Calendar"
             }
           }
         ],
-        "currentTab": 8
+        "currentTab": 4
       }
     ],
     "direction": "horizontal",
@@ -239,13 +208,13 @@
       "templater-obsidian:Templater": false,
       "obsidian-kanban:Create new board": false,
       "table-editor-obsidian:Advanced Tables Toolbar": false,
-      "notebook-navigator:Notebook Navigator": false,
-      "copilot:Open Copilot Chat": false,
-      "obsidian-git:Open Git source control": false
+      "notebook-navigator:Notebook Navigator": false
     }
   },
   "active": "56afcbb79bb5ef8c",
   "lastOpenFiles": [
+    "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
+    "Untitled.base",
     "MY_OS_Vault/04 - TASKS/Daily Action Tasks (Өдөр Бүрийн Нарийвчилсан Төлөвлөгөө).md",
     "2026-11-29.md",
     "MY_OS_Vault/08 - REVIEWS/2027 Annual Plan (Ирэх Жилийн Нарийвчилсан Төлөвлөгөө).md",
@@ -272,8 +241,6 @@
     "MY_OS_Vault/05 - KNOWLEDGE/Business & Marketing/Marketing Analytics 20 Mathematical Models (RFM-D, CLV, Churn, K-Factor).md",
     "MY_OS_Vault/05 - KNOWLEDGE/Branding & Design/Social Poster Visual Art Direction & Photo Grading.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Branding & Design/Apple Keynote HIG Slide & Presentation Design Principles.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Branding & Design/Glassmorphism & Design Token Architecture (Light & Dark).md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Branding & Design/Apple iOS 27 Liquid Glass & Native Vector Path Design.md",
     "Untitled.canvas",
     "copilot/copilot-conversations",
     "copilot/skills/json-canvas/LICENSE",
@@ -281,7 +248,6 @@
     "copilot/skills/json-canvas",
     "copilot/skills/obsidian-bases/LICENSE",
     "copilot/skills/obsidian-bases/references",
-    "copilot/skills/obsidian-bases",
-    "copilot/skills/obsidian-markdown/LICENSE"
+    "copilot/skills/obsidian-bases"
   ]
 }
