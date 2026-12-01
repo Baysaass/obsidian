@@ -1,0 +1,7 @@
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/smallvec/d77d520680718f3b/out/smallvec-d77d520680718f3b.d: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/smallvec-1.16.6/src/lib.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/smallvec/d77d520680718f3b/out/libsmallvec-d77d520680718f3b.rlib: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/smallvec-1.16.6/src/lib.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/smallvec/d77d520680718f3b/out/libsmallvec-d77d520680718f3b.rmeta: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/smallvec-1.16.6/src/lib.rs
+
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/smallvec-1.16.6/src/lib.rs:
