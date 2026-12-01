@@ -2,7 +2,7 @@ pub mod db;
 pub mod models;
 
 use axum::{
-    extract::{Multipart, Path, State},
+    extract::{Multipart, Path, Query, State},
     http::{header, StatusCode},
     response::IntoResponse,
     routing::{get, post},
@@ -10,7 +10,8 @@ use axum::{
 };
 use models::{CreateMemberReq, CreateTransactionReq, DepositGoalReq};
 use rusqlite::Connection;
-use serde_json::json;
+use serde::Deserialize;
+use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use tower_http::{
     cors::CorsLayer,
@@ -37,7 +38,7 @@ async fn server_settings_js() -> impl IntoResponse {
     )
 }
 
-// --- Core ezBookkeeping v1 Pure Rust Endpoints (Zero Go Dependency) ---
+// --- Core ezBookkeeping v1 Pure Rust Endpoints ---
 
 async fn v1_authorize() -> impl IntoResponse {
     Json(json!({
@@ -69,6 +70,10 @@ async fn v1_register() -> impl IntoResponse {
     }))
 }
 
+async fn v1_logout() -> impl IntoResponse {
+    Json(json!({ "success": true, "result": true }))
+}
+
 async fn v1_profile() -> impl IntoResponse {
     Json(json!({
         "success": true,
@@ -96,14 +101,21 @@ async fn v1_accounts_list(State(state): State<AppState>) -> impl IntoResponse {
             .into_iter()
             .enumerate()
             .map(|(i, a)| {
+                let id_str = (i + 1).to_string();
                 json!({
-                    "id": (i + 1).to_string(),
+                    "id": id_str,
                     "name": a.name,
-                    "type": 1,
+                    "parentId": "0",
                     "category": 1,
+                    "type": 1,
+                    "icon": "1",
+                    "color": "2196f3",
                     "currency": "MNT",
                     "balance": a.balance * 100,
-                    "visible": true
+                    "comment": a.desc,
+                    "displayOrder": i + 1,
+                    "visible": true,
+                    "subAccounts": []
                 })
             })
             .collect::<Vec<_>>(),
@@ -112,16 +124,111 @@ async fn v1_accounts_list(State(state): State<AppState>) -> impl IntoResponse {
     Json(json!({ "success": true, "result": list })).into_response()
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1AccountAddReq {
+    name: String,
+    #[serde(default)]
+    balance: i64,
+    #[serde(default)]
+    comment: String,
+}
+
+async fn v1_accounts_add(
+    State(state): State<AppState>,
+    Json(req): Json<V1AccountAddReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let id = format!(
+        "acc_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0)
+    );
+    let _ = conn.execute(
+        "INSERT INTO accounts (id, name, cls, desc, balance, visibility) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        rusqlite::params![id, req.name, "living", req.comment, req.balance / 100, "Shared"],
+    );
+    Json(json!({
+        "success": true,
+        "result": {
+            "id": id,
+            "name": req.name,
+            "parentId": "0",
+            "category": 1,
+            "type": 1,
+            "icon": "1",
+            "color": "2196f3",
+            "currency": "MNT",
+            "balance": req.balance,
+            "comment": req.comment,
+            "displayOrder": 99,
+            "visible": true,
+            "subAccounts": []
+        }
+    }))
+    .into_response()
+}
+
+fn sub_cat(id: &str, parent_id: &str, name: &str, cat_type: i32, color: &str, order: i32) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "parentId": parent_id,
+        "type": cat_type,
+        "icon": "1",
+        "iconType": 1,
+        "color": color,
+        "comment": "",
+        "displayOrder": order,
+        "visible": true
+    })
+}
+
 async fn v1_categories_list() -> impl IntoResponse {
     Json(json!({
         "success": true,
         "result": {
-            "1": [{ "id": "101", "name": "Үндсэн цалин", "type": 1, "color": "4caf50", "icon": "1" }],
+            "1": [
+                {
+                    "id": "100", "name": "Орлого", "parentId": "0", "type": 1,
+                    "icon": "1", "iconType": 1, "color": "4caf50", "comment": "",
+                    "displayOrder": 1, "visible": true,
+                    "subCategories": [
+                        sub_cat("101", "100", "Үндсэн цалин", 1, "4caf50", 1),
+                        sub_cat("102", "100", "Гэрээт & Бизнес", 1, "009688", 2),
+                        sub_cat("103", "100", "Бусад орлого", 1, "8bc34a", 3)
+                    ]
+                }
+            ],
             "2": [
-                { "id": "201", "name": "Хүнс", "type": 2, "color": "ff9800", "icon": "1" },
-                { "id": "202", "name": "Хүүхэд & Гэр", "type": 2, "color": "2196f3", "icon": "1" },
-                { "id": "203", "name": "Эрүүл мэнд", "type": 2, "color": "f44336", "icon": "1" },
-                { "id": "204", "name": "Байр & Коммунал", "type": 2, "color": "9c27b0", "icon": "1" }
+                {
+                    "id": "200", "name": "Өдөр тутмын зардал", "parentId": "0", "type": 2,
+                    "icon": "1", "iconType": 1, "color": "ff9800", "comment": "",
+                    "displayOrder": 1, "visible": true,
+                    "subCategories": [
+                        sub_cat("201", "200", "Хүнс", 2, "ff9800", 1),
+                        sub_cat("202", "200", "Хүүхэд & Гэр", 2, "2196f3", 2),
+                        sub_cat("203", "200", "Эрүүл мэнд", 2, "f44336", 3),
+                        sub_cat("204", "200", "Байр & Коммунал", 2, "9c27b0", 4),
+                        sub_cat("205", "200", "Тээвэр & Машин", 2, "607d8b", 5),
+                        sub_cat("206", "200", "AI & Багаж", 2, "3f51b5", 6)
+                    ]
+                }
+            ],
+            "3": [
+                {
+                    "id": "300", "name": "Шилжүүлэг", "parentId": "0", "type": 3,
+                    "icon": "1", "iconType": 1, "color": "607d8b", "comment": "",
+                    "displayOrder": 1, "visible": true,
+                    "subCategories": [
+                        sub_cat("301", "300", "Данс хооронд", 3, "607d8b", 1)
+                    ]
+                }
             ]
         }
     }))
@@ -131,37 +238,247 @@ async fn v1_tags_list() -> impl IntoResponse {
     Json(json!({ "success": true, "result": [] }))
 }
 
+async fn v1_tag_groups_list() -> impl IntoResponse {
+    Json(json!({ "success": true, "result": [] }))
+}
+
+async fn v1_templates_list() -> impl IntoResponse {
+    Json(json!({ "success": true, "result": [] }))
+}
+
+fn category_name_by_id(cat_id: &str) -> &'static str {
+    match cat_id {
+        "101" => "Үндсэн цалин",
+        "102" => "Гэрээт & Бизнес",
+        "103" => "Бусад орлого",
+        "201" => "Хүнс",
+        "202" => "Хүүхэд & Гэр",
+        "203" => "Эрүүл мэнд",
+        "204" => "Байр & Коммунал",
+        "205" => "Тээвэр & Машин",
+        "206" => "AI & Багаж",
+        "301" => "Шилжүүлэг",
+        _ => "Хүнс",
+    }
+}
+
+fn category_id_by_name(name: &str, tx_type: &str) -> &'static str {
+    match name {
+        "Үндсэн цалин" => "101",
+        "Гэрээт & Бизнес" => "102",
+        "Хүнс" => "201",
+        "Хүүхэд & Гэр" => "202",
+        "Эрүүл мэнд" => "203",
+        "Байр & Коммунал" => "204",
+        "Тээвэр & Машин" => "205",
+        "AI & Багаж" => "206",
+        _ => {
+            if tx_type == "income" {
+                "101"
+            } else {
+                "201"
+            }
+        }
+    }
+}
+
+fn account_id_from_v1(v1_id: &str) -> &'static str {
+    match v1_id {
+        "2" | "vault" => "vault",
+        "3" | "studio" => "studio",
+        "4" | "growth" => "growth",
+        _ => "living",
+    }
+}
+
+fn v1_id_from_account(acc_id: &str) -> &'static str {
+    match acc_id {
+        "vault" => "2",
+        "studio" => "3",
+        "growth" => "4",
+        _ => "1",
+    }
+}
+
+fn tx_to_v1_json(t: &models::FamilyTransaction) -> Value {
+    let v1_type = if t.tx_type == "income" { 2 } else { 3 };
+    let cat_id = category_id_by_name(&t.category, &t.tx_type);
+    let acc_id = v1_id_from_account(&t.account_id);
+    let unix_ts = 1796112000 + t.id;
+    json!({
+        "id": t.id.to_string(),
+        "timeSequenceId": (unix_ts * 1000).to_string(),
+        "type": v1_type,
+        "categoryId": cat_id,
+        "time": unix_ts,
+        "utcOffset": 480,
+        "sourceAccountId": acc_id,
+        "destinationAccountId": "0",
+        "sourceAmount": t.amount * 100,
+        "destinationAmount": 0,
+        "hideAmount": false,
+        "tagIds": [],
+        "comment": if t.merchant.is_empty() { t.category.clone() } else { t.merchant.clone() },
+        "editable": true
+    })
+}
+
 async fn v1_transactions_list(State(state): State<AppState>) -> impl IntoResponse {
     let conn = match state.db.lock() {
         Ok(c) => c,
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
     let items = match db::get_full_state(&conn) {
-        Ok(s) => s
-            .transactions
-            .into_iter()
-            .map(|t| {
-                json!({
-                    "id": t.id.to_string(),
-                    "type": if t.tx_type == "income" { 2 } else { 3 },
-                    "categoryId": "201",
-                    "sourceAccountId": "1",
-                    "sourceAmount": t.amount * 100,
-                    "comment": format!("{} ({})", t.merchant, t.category),
-                    "time": 1796112000
-                })
-            })
-            .collect::<Vec<_>>(),
+        Ok(s) => s.transactions.iter().map(tx_to_v1_json).collect::<Vec<_>>(),
         Err(_) => vec![],
     };
     Json(json!({
         "success": true,
         "result": {
             "items": items,
+            "nextTimeSequenceId": "0",
             "totalCount": items.len()
         }
     }))
     .into_response()
+}
+
+async fn v1_transactions_list_all(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let items = match db::get_full_state(&conn) {
+        Ok(s) => s.transactions.iter().map(tx_to_v1_json).collect::<Vec<_>>(),
+        Err(_) => vec![],
+    };
+    Json(json!({ "success": true, "result": items })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct GetTxQuery {
+    id: String,
+}
+
+async fn v1_transactions_get(
+    State(state): State<AppState>,
+    Query(q): Query<GetTxQuery>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let target_id: i64 = q.id.parse().unwrap_or(0);
+    if let Ok(s) = db::get_full_state(&conn) {
+        if let Some(tx) = s.transactions.iter().find(|t| t.id == target_id) {
+            return Json(json!({ "success": true, "result": tx_to_v1_json(tx) })).into_response();
+        }
+    }
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({ "success": false, "errorMessage": "Transaction not found" })),
+    )
+        .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1TransactionCreateReq {
+    #[serde(rename = "type")]
+    tx_type: i32,
+    #[serde(default)]
+    category_id: String,
+    #[serde(default)]
+    source_account_id: String,
+    #[serde(default)]
+    source_amount: i64,
+    #[serde(default)]
+    comment: String,
+}
+
+async fn v1_transactions_add(
+    State(state): State<AppState>,
+    Json(req): Json<V1TransactionCreateReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+
+    let tx_type_str = if req.tx_type == 2 {
+        "income".to_string()
+    } else {
+        "expense".to_string()
+    };
+    let amount = (req.source_amount / 100).max(0);
+    let category = category_name_by_id(&req.category_id).to_string();
+    let account_id = account_id_from_v1(&req.source_account_id).to_string();
+    let merchant = if req.comment.trim().is_empty() {
+        category.clone()
+    } else {
+        req.comment.trim().to_string()
+    };
+
+    let create_req = CreateTransactionReq {
+        date: "2026-12-01".to_string(),
+        member_id: "baysaa".to_string(),
+        tx_type: tx_type_str.clone(),
+        amount,
+        merchant: merchant.clone(),
+        category: category.clone(),
+        account_id: account_id.clone(),
+        source: "ezBookkeeping".to_string(),
+        reimbursable: false,
+        ndsh: category == "Үндсэн цалин",
+        items: vec![],
+    };
+
+    match db::insert_transaction(&conn, &create_req) {
+        Ok(id) => {
+            let tx = models::FamilyTransaction {
+                id,
+                date: create_req.date,
+                member_id: create_req.member_id,
+                tx_type: tx_type_str,
+                amount,
+                merchant,
+                category,
+                account_id,
+                source: "ezBookkeeping".to_string(),
+                reimbursable: false,
+                ndsh: false,
+                items: vec![],
+            };
+            Json(json!({ "success": true, "result": tx_to_v1_json(&tx) })).into_response()
+        }
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "success": false, "errorMessage": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1TransactionDeleteReq {
+    id: String,
+}
+
+async fn v1_transactions_delete(
+    State(state): State<AppState>,
+    Json(req): Json<V1TransactionDeleteReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let target_id: i64 = req.id.parse().unwrap_or(0);
+    let _ = conn.execute(
+        "DELETE FROM transactions WHERE id = ?1",
+        rusqlite::params![target_id],
+    );
+    Json(json!({ "success": true, "result": true })).into_response()
 }
 
 async fn v1_amounts() -> impl IntoResponse {
@@ -204,20 +521,6 @@ async fn get_state(State(state): State<AppState>) -> impl IntoResponse {
     }
 }
 
-async fn create_transaction(
-    State(state): State<AppState>,
-    Json(req): Json<CreateTransactionReq>,
-) -> impl IntoResponse {
-    let conn = match state.db.lock() {
-        Ok(c) => c,
-        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
-    };
-    match db::insert_transaction(&conn, &req) {
-        Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
-}
-
 async fn create_member_handler(
     State(state): State<AppState>,
     Json(req): Json<CreateMemberReq>,
@@ -227,6 +530,20 @@ async fn create_member_handler(
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
     match db::insert_member(&conn, &req.name, &req.role) {
+        Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
+
+async fn create_transaction(
+    State(state): State<AppState>,
+    Json(req): Json<CreateTransactionReq>,
+) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    match db::insert_transaction(&conn, &req) {
         Ok(id) => (StatusCode::CREATED, Json(json!({ "id": id }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
@@ -307,14 +624,42 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
         // Core ezBookkeeping v1 Pure Rust routes
         .route("/api/authorize.json", post(v1_authorize))
         .route("/api/register.json", post(v1_register))
+        .route("/api/v1/logout.json", get(v1_logout))
         .route("/api/v1/users/profile/get.json", get(v1_profile))
         .route("/api/v1/accounts/list.json", get(v1_accounts_list))
+        .route("/api/v1/accounts/add.json", post(v1_accounts_add))
         .route(
             "/api/v1/transaction/categories/list.json",
             get(v1_categories_list),
         )
         .route("/api/v1/transaction/tags/list.json", get(v1_tags_list))
+        .route(
+            "/api/v1/transaction/tags/groups/list.json",
+            get(v1_tag_groups_list),
+        )
+        .route(
+            "/api/v1/transaction/templates/list.json",
+            get(v1_templates_list),
+        )
         .route("/api/v1/transactions/list.json", get(v1_transactions_list))
+        .route(
+            "/api/v1/transactions/list/by_month.json",
+            get(v1_transactions_list),
+        )
+        .route(
+            "/api/v1/transactions/list/all.json",
+            get(v1_transactions_list_all),
+        )
+        .route("/api/v1/transactions/get.json", get(v1_transactions_get))
+        .route("/api/v1/transactions/add.json", post(v1_transactions_add))
+        .route(
+            "/api/v1/transactions/modify.json",
+            post(v1_transactions_add),
+        )
+        .route(
+            "/api/v1/transactions/delete.json",
+            post(v1_transactions_delete),
+        )
         .route("/api/v1/transactions/amounts.json", get(v1_amounts))
         .route("/api/v1/exchange_rates/latest.json", get(v1_exchange_rates))
         .route("/api/v1/systems/version.json", get(v1_version))
