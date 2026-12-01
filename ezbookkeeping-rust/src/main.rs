@@ -812,6 +812,8 @@ async fn v1_import_transactions(
         Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
     };
 
+    let total = req.transactions.len();
+    let _ = conn.execute_batch("BEGIN IMMEDIATE;");
     let mut imported = 0usize;
     for t in &req.transactions {
         let tx_type_str = if t.tx_type == 2 {
@@ -845,11 +847,14 @@ async fn v1_import_transactions(
             imported += 1;
         }
     }
+    let _ = conn.execute_batch("COMMIT;");
 
     Json(json!({
         "success": true,
         "result": {
-            "importedCount": imported
+            "importedCount": imported,
+            "totalCount": total,
+            "finished": true
         }
     }))
     .into_response()
@@ -876,7 +881,88 @@ async fn v1_upload_picture(mut multipart: Multipart) -> impl IntoResponse {
 }
 
 async fn v1_import_process() -> impl IntoResponse {
-    Json(json!({ "success": true, "result": Value::Null }))
+    Json(json!({
+        "success": true,
+        "result": {
+            "importedCount": 0,
+            "totalCount": 0,
+            "finished": true
+        }
+    }))
+}
+
+async fn v1_import_presets_list() -> impl IntoResponse {
+    Json(json!({ "success": true, "result": [] }))
+}
+
+async fn v1_statistics(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let items = match db::get_full_state(&conn) {
+        Ok(s) => s
+            .transactions
+            .into_iter()
+            .map(|t| {
+                json!({
+                    "categoryId": category_id_by_name(&t.category, &t.tx_type),
+                    "accountId": v1_id_from_account(&t.account_id),
+                    "amount": t.amount * 100
+                })
+            })
+            .collect::<Vec<_>>(),
+        Err(_) => vec![],
+    };
+    Json(json!({
+        "success": true,
+        "result": {
+            "startTime": 1788220800,
+            "endTime": 1796169599,
+            "items": items
+        }
+    }))
+    .into_response()
+}
+
+async fn v1_data_statistics(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = match state.db.lock() {
+        Ok(c) => c,
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "DB lock failed").into_response(),
+    };
+    let (acc_cnt, tx_cnt) = match db::get_full_state(&conn) {
+        Ok(s) => (s.accounts.len(), s.transactions.len()),
+        Err(_) => (0, 0),
+    };
+    Json(json!({
+        "success": true,
+        "result": {
+            "totalAccountCount": acc_cnt,
+            "totalTransactionCategoryCount": 10,
+            "totalTransactionTagCount": 0,
+            "totalTransactionCount": tx_cnt,
+            "totalTransactionPictureCount": 0,
+            "totalTransactionTemplateCount": 0,
+            "totalScheduledTransactionCount": 0
+        }
+    }))
+    .into_response()
+}
+
+async fn v1_fallback(uri: axum::http::Uri) -> impl IntoResponse {
+    let path = uri.path();
+    if path.ends_with("/2fa/status.json") {
+        return Json(json!({ "success": true, "result": { "enable": false } }));
+    }
+    if path.ends_with("list.json")
+        || path.ends_with("trends.json")
+        || path.ends_with("asset_trends.json")
+        || path.ends_with("daily.json")
+        || path.ends_with("cloud/get.json")
+    {
+        return Json(json!({ "success": true, "result": [] }));
+    }
+    Json(json!({ "success": true, "result": true }))
 }
 
 // --- Family Finance & RapidOCR Endpoints ---
@@ -1054,6 +1140,13 @@ pub fn build_router(state: AppState, dist_dir: &str) -> Router {
             "/api/v1/transactions/import/process.json",
             get(v1_import_process),
         )
+        .route(
+            "/api/v1/import_presets/list.json",
+            get(v1_import_presets_list),
+        )
+        .route("/api/v1/transactions/statistics.json", get(v1_statistics))
+        .route("/api/v1/data/statistics.json", get(v1_data_statistics))
+        .route("/api/v1/*rest", get(v1_fallback).post(v1_fallback))
         .route(
             "/api/v1/transaction/pictures/upload.json",
             post(v1_upload_picture),
