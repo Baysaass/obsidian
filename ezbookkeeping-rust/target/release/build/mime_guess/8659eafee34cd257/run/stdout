@@ -1,0 +1,1 @@
+cargo:rustc-env=MIME_TYPES_GENERATED_PATH=/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/mime_guess/8659eafee34cd257/out/mime_types_generated.rs

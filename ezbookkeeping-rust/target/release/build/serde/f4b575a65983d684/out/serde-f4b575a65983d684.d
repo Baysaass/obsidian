@@ -1,0 +1,14 @@
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/f4b575a65983d684/out/serde-f4b575a65983d684.d: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/525ba527b7e4207f/out/private.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/f4b575a65983d684/out/libserde-f4b575a65983d684.rlib: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/525ba527b7e4207f/out/private.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/f4b575a65983d684/out/libserde-f4b575a65983d684.rmeta: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs /Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/525ba527b7e4207f/out/private.rs
+
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/lib.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/integer128.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/mod.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/de.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.229/src/private/ser.rs:
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/525ba527b7e4207f/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/build/serde/525ba527b7e4207f/out
