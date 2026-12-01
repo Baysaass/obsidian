@@ -1137,17 +1137,29 @@ async fn v1_recognize_receipt_image(
                 format!("{merchant} ({items_summary}) [{source}]")
             };
 
+            let mut result_obj = json!({
+                "type": 3,
+                "categoryId": cat_id,
+                "sourceAccountId": "1",
+                "sourceAmount": total * 100,
+                "comment": comment,
+                "storeName": merchant,
+                "items": parsed["items"]
+            });
+            if let Some(rd) = parsed["receipt_date"].as_str() {
+                let parts: Vec<&str> = rd.split(' ').collect();
+                if parts.len() == 2 {
+                    let ts = parse_ymd_hm_to_unix(parts[0], parts[1]);
+                    result_obj
+                        .as_object_mut()
+                        .unwrap()
+                        .insert("time".to_string(), json!(ts));
+                }
+            }
+
             Json(json!({
                 "success": true,
-                "result": {
-                    "type": 3,
-                    "categoryId": cat_id,
-                    "sourceAccountId": "1",
-                    "sourceAmount": total * 100,
-                    "comment": comment,
-                    "storeName": merchant,
-                    "items": parsed["items"]
-                }
+                "result": result_obj
             }))
             .into_response()
         }

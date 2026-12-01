@@ -55,11 +55,14 @@ class OcrResponse(BaseModel):
     total: int
     items: List[LineItemOut]
     raw_lines: List[str]
+    receipt_date: Optional[str] = None
 
 
 def guess_category(text: str) -> str:
     low = text.lower()
-    if any(k in low for k in ["эм", "витамин", "монос", "ази фарм", "таблет", "дусал", "маск", "эмнэлэг"]):
+    if any(k in low for k in ["ундаа", "шүүс", "шyс", "шус", "сүү", "талх", "үзэм", "yзэм", "кофе", "cola", "coca"]):
+        return "Хүнс"
+    if re.search(r"(?:^|\s)эм(?:\s|$)", low) or any(k in low for k in ["витамин", "монос", "ази фарм", "таблет", "дусал", "маск", "эмнэлэг", "фарм"]):
         return "Эрүүл мэнд"
     if any(
         k in low
@@ -208,9 +211,16 @@ async def parse_receipt(file: UploadFile = File(...)):
         "нийт",
     )
 
+    def clean_tugrik_7(s: str) -> str:
+        # RapidOCR often reads trailing '₮' right after digits as '7' (e.g. "2,4507" -> "2,450", "222.737" -> "222.73")
+        s2 = re.sub(r"(\d,\d{3})7\b", r"\1", s)
+        s2 = re.sub(r"(\d\.\d{2})7\b", r"\1", s2)
+        return s2
+
     def extract_money(s: str) -> Optional[int]:
+        s_clean = clean_tugrik_7(s)
         # Prefer comma-formatted thousands (5,000 or 7,200) or decimals (7200.00)
-        for m_num in re.finditer(r"\b(\d{1,3}(?:,\d{3})+|\d{3,7})(?:\.\d{1,3})?\b", s):
+        for m_num in re.finditer(r"\b(\d{1,3}(?:,\d{3})+|\d{3,7})(?:\.\d{1,3})?\b", s_clean):
             val_str = m_num.group(1).replace(",", "")
             if val_str.isdigit():
                 v = int(val_str)
@@ -221,6 +231,78 @@ async def parse_receipt(file: UploadFile = File(...)):
     def is_vat_or_noise(s: str) -> bool:
         low = s.lower()
         return any(k in low for k in vat_or_noise_kw)
+
+    # Detect timestamp anywhere in receipt if present (e.g. "2026-11-30 17:52:27" or "2026/12/01 14:09")
+    receipt_date: Optional[str] = None
+    for text in raw_lines:
+        m_dt = re.search(r"(20\d{2})[/\-](\d{2})[/\-](\d{2})\s+(\d{2}:\d{2})", text)
+        if m_dt:
+            receipt_date = f"{m_dt.group(1)}-{m_dt.group(2)}-{m_dt.group(3)} {m_dt.group(4)}"
+            break
+
+    # Pass 0: eBarimt mobile app "Баримтын жагсаалт" card layout ("Нэгж дүн:" / "Борлуулагч:")
+    has_ebarimt_cards = any("нэгж д" in l.lower() for l in raw_lines) and (
+        any("баримтын жагсаалт" in l.lower() for l in raw_lines)
+        or any("борлуулагч" in l.lower() for l in raw_lines)
+    )
+    if has_ebarimt_cards:
+        card_items: List[LineItemOut] = []
+        seller_name: Optional[str] = None
+        card_indices = [i for i, l in enumerate(raw_lines) if "нэгж д" in l.lower()]
+        for c_pos, start_idx in enumerate(card_indices):
+            end_idx = card_indices[c_pos + 1] if c_pos + 1 < len(card_indices) else len(raw_lines)
+            # Item name is the nearest descriptive line above "Нэгж д..."
+            item_name = "Бараа"
+            for back in range(start_idx - 1, max(-1, start_idx - 4), -1):
+                cand = raw_lines[back].strip()
+                cand_low = cand.lower()
+                if (
+                    len(cand) >= 3
+                    and not cand.isdigit()
+                    and not any(k in cand_low for k in ("хайх", "баримтын жагсаалт", "борлуулагч", "хэрэглээний", "нийт д", "огноо", "хhc"))
+                ):
+                    item_name = cand
+                    break
+
+            unit_price = 0
+            qty_v = 1
+            for scan in range(start_idx, min(end_idx, start_idx + 12)):
+                line_s = raw_lines[scan].strip()
+                low_s = line_s.lower()
+                if unit_price == 0 and scan > start_idx:
+                    p = extract_money(line_s)
+                    if p is not None:
+                        unit_price = p
+                        continue
+                if unit_price > 0 and line_s.isdigit() and 1 <= int(line_s) <= 999:
+                    qty_v = int(line_s)
+                    continue
+                if "борлуулагч" in low_s and scan + 1 < end_idx:
+                    seller_cand = raw_lines[scan + 1].strip()
+                    if len(seller_cand) >= 2 and not seller_cand.isdigit():
+                        seller_name = seller_cand
+
+            if unit_price > 0:
+                card_items.append(
+                    LineItemOut(
+                        name=item_name,
+                        qty=qty_v,
+                        price=unit_price,
+                        category=guess_category(item_name),
+                        lowConf=False,
+                    )
+                )
+
+        if card_items:
+            cards_total = sum(i.qty * i.price for i in card_items)
+            return OcrResponse(
+                source="eBarimt Жагсаалт (RapidOCR)",
+                merchant=seller_name or merchant or "И-Баримт",
+                total=cards_total,
+                items=card_items,
+                raw_lines=raw_lines,
+                receipt_date=receipt_date,
+            )
 
     total = 0
     items: List[LineItemOut] = []
@@ -332,6 +414,7 @@ async def parse_receipt(file: UploadFile = File(...)):
         total=total,
         items=items,
         raw_lines=raw_lines,
+        receipt_date=receipt_date,
     )
 
 
