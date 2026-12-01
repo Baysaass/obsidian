@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="mn" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Өрхийн Санхүү & OCR — Prototype v1.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .scan-line {
+      animation: scan 1.4s ease-in-out infinite;
+    }
+    @keyframes scan {
+      0%, 100% { transform: translateY(0); opacity: 0.4; }
+      50% { transform: translateY(110px); opacity: 1; }
+    }
+    .fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Hide scrollbar for clean horizontal scroll */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-24 md:pb-10 transition-colors duration-200">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white font-bold shadow-sm">
+          ₮
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-sm sm:text-base leading-tight">Өрхийн Санхүү</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800">
+              Байсаагийн Гэр Бүл
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">OCR + 4 Дансны Систем (Prototype)</p>
+        </div>
+      </div>
+
+      <!-- Active Member Switcher & Actions -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 border border-slate-200/70 dark:border-slate-700">
+          <button onclick="switchMember('baysaa')" id="btn-member-baysaa" class="member-btn px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white">
+            <span class="w-2 h-2 rounded-full bg-indigo-500"></span> Байсаа <span class="hidden sm:inline text-slate-400">(Админ)</span>
+          </button>
+          <button onclick="switchMember('anujin')" id="btn-member-anujin" class="member-btn px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Анужин <span class="hidden sm:inline text-slate-400">(Гишүүн)</span>
+          </button>
+        </div>
+
+        <button onclick="openInviteModal()" title="Гишүүн урих" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+        </button>
+
+        <button onclick="toggleTheme()" title="Өдөр / Шөнө" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pt-5 space-y-6">
+
+    <!-- Quick Capture Banner (Desktop + Tablet) -->
+    <section class="bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 rounded-2xl p-4 sm:p-5 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 text-indigo-100 text-xs font-medium mb-1">
+          <span class="inline-flex items-center gap-1 bg-white/15 px-2 py-0.5 rounded-full">
+            <i data-lucide="sparkles" class="w-3 h-3"></i> Идэвхтэй хэрэглэгч: <strong id="active-member-label">Байсаа (Админ)</strong>
+          </span>
+          <span>• 2026 оны 12-р сар</span>
+        </div>
+        <h2 class="text-lg sm:text-xl font-bold">Баримтаа уншуулаад 5 секундэд бүртгэ</h2>
+        <p class="text-xs sm:text-sm text-indigo-100 mt-0.5">e-Barimt QR, банкны screenshot, эсвэл гүйлгээний мессеж хуулж тавихад автоматаар ангилна.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <button onclick="openCaptureModal('ocr')" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-white text-indigo-700 hover:bg-indigo-50 font-semibold text-sm px-4 py-2.5 rounded-xl shadow-sm transition">
+          <i data-lucide="scan-line" class="w-4 h-4"></i> Баримт / QR уншуулах
+        </button>
+        <button onclick="openCaptureModal('sms')" class="inline-flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white font-medium text-sm px-3.5 py-2.5 rounded-xl transition">
+          <i data-lucide="message-square-text" class="w-4 h-4"></i> Текст
+        </button>
+        <button onclick="openCaptureModal('manual')" class="inline-flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white font-medium text-sm px-3.5 py-2.5 rounded-xl transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Гар
+        </button>
+      </div>
+    </section>
+
+    <!-- Summary KPI Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <span>Нийт Үлдэгдэл (4 данс)</span>
+          <i data-lucide="wallet" class="w-4 h-4 text-indigo-500"></i>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold tracking-tight" id="kpi-total-balance">0 ₮</div>
+        <div class="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
+          <i data-lucide="trending-up" class="w-3 h-3"></i> Өрхийн цэвэр хөрөнгө
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <span>Энэ Сарын Орлого</span>
+          <i data-lucide="arrow-down-left" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400" id="kpi-month-income">0 ₮</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-ndsh-info">НДШ баталгаажсан: 0 ₮</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <span>Энэ Сарын Зарлага</span>
+          <i data-lucide="arrow-up-right" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold tracking-tight text-rose-600 dark:text-rose-400" id="kpi-month-expense">0 ₮</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-member-split">Байсаа 0% • Анужин 0%</div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
+          <span>Сарын Хуримтлал</span>
+          <i data-lucide="piggy-bank" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div class="text-xl sm:text-2xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400" id="kpi-net-savings">0 ₮</div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1" id="kpi-savings-rate">Хуримтлалын хувь: 0%</div>
+      </div>
+    </section>
+
+    <!-- 4-Account Cashflow Architecture -->
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="layers" class="w-4 h-4 text-indigo-500"></i> 4 Дансны Бүтэц (Cashflow Architecture)
+        </h3>
+        <span class="text-xs text-slate-500 dark:text-slate-400">Asset Roadmap загвар</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="accounts-grid">
+        <!-- Rendered by JS -->
+      </div>
+    </section>
+
+    <!-- Main 2-Column Content: Transactions (Left) + Goals & Budgets (Right) -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- Left 2 Columns: Transactions Feed -->
+      <section class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-sm sm:text-base">Сүүлийн Гүйлгээнүүд</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Категори дээр дарж засахад систем автоматаар суралцана</p>
+          </div>
+          <!-- Filters -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <select id="filter-member" onchange="renderAll()" class="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 outline-none">
+              <option value="all">Бүх гишүүн</option>
+              <option value="baysaa">Байсаа</option>
+              <option value="anujin">Анужин</option>
+            </select>
+            <select id="filter-account" onchange="renderAll()" class="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 outline-none">
+              <option value="all">Бүх данс</option>
+              <option value="living">1. Living (Суурь)</option>
+              <option value="vault">2. Vault (Хөрөнгө)</option>
+              <option value="studio">3. Contract & Studio</option>
+              <option value="growth">4. Growth (Өсөлт)</option>
+            </select>
+            <select id="filter-type" onchange="renderAll()" class="text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 outline-none">
+              <option value="all">Бүх төрөл</option>
+              <option value="expense">Зарлага</option>
+              <option value="income">Орлого</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="transactions-list" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- Right Column: Asset Roadmap Goals & Category Budgets -->
+      <div class="space-y-6">
+
+        <!-- Asset Roadmap Goals -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="target" class="w-4 h-4 text-violet-500"></i> Хөрөнгийн Зорилгууд
+            </h3>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950 text-violet-600 dark:text-violet-300 font-medium">2026–2029</span>
+          </div>
+          <div class="space-y-3.5" id="goals-list">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <!-- Monthly Budgets -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-amber-500"></i> Сарын Төсвийн Хяналт
+            </h3>
+            <span class="text-xs text-slate-400">12-р сар</span>
+          </div>
+          <div class="space-y-3" id="budgets-list">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <!-- Learned Merchant Rules -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-sm flex items-center gap-2">
+              <i data-lucide="brain" class="w-4 h-4 text-emerald-500"></i> Суралцсан Дүрмүүд
+            </h3>
+            <span class="text-[11px] text-slate-400" id="rules-count">0 дүрэм</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5">Дараагийн удаа эдгээр дэлгүүр/утга орж ирэхэд 100% автоматаар ангилна.</p>
+          <div class="flex flex-wrap gap-1.5" id="rules-list">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Mobile Bottom Sticky Action Bar -->
+  <div class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2.5 flex items-center justify-around">
+    <button onclick="openCaptureModal('manual')" class="flex flex-col items-center gap-0.5 text-slate-600 dark:text-slate-300 text-[11px]">
+      <i data-lucide="plus-circle" class="w-5 h-5"></i>
+      <span>Гар</span>
+    </button>
+    <button onclick="openCaptureModal('ocr')" class="flex items-center gap-2 bg-indigo-600 text-white px-5 py-2.5 rounded-full font-semibold text-sm shadow-lg shadow-indigo-500/30 -mt-5 border-4 border-slate-50 dark:border-slate-950">
+      <i data-lucide="camera" class="w-4 h-4"></i>
+      <span>Баримт уншуулах</span>
+    </button>
+    <button onclick="openCaptureModal('sms')" class="flex flex-col items-center gap-0.5 text-slate-600 dark:text-slate-300 text-[11px]">
+      <i data-lucide="message-square-text" class="w-5 h-5"></i>
+      <span>Текст</span>
+    </button>
+  </div>
+
+  <!-- CAPTURE MODAL (OCR / SMS / MANUAL) -->
+  <div id="capture-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden fade-in max-h-[92vh] flex flex-col">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+          <h3 class="font-bold text-base">Хурдан Гүйлгээ Бүртгэх</h3>
+        </div>
+        <button onclick="closeCaptureModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="px-5 pt-3 flex gap-2 border-b border-slate-100 dark:border-slate-800">
+        <button onclick="switchCaptureTab('ocr')" id="tab-ocr" class="capture-tab pb-2.5 px-2 text-xs sm:text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600">
+          📷 Баримт / QR OCR
+        </button>
+        <button onclick="switchCaptureTab('sms')" id="tab-sms" class="capture-tab pb-2.5 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          💬 Текст / SMS
+        </button>
+        <button onclick="switchCaptureTab('manual')" id="tab-manual" class="capture-tab pb-2.5 px-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          ✍️ Энгийн гар
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-5 overflow-y-auto space-y-4">
+
+        <!-- TAB 1: OCR & QR -->
+        <div id="panel-ocr" class="space-y-4">
+          <div id="ocr-dropzone" class="border-2 border-dashed border-indigo-300 dark:border-indigo-800 bg-indigo-50/50 dark:bg-indigo-950/30 rounded-2xl p-5 text-center relative overflow-hidden">
+            <input type="file" id="ocr-file-input" accept="image/*" class="hidden" onchange="handleRealFileUpload(event)" />
+            <div id="ocr-idle-state">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center mx-auto mb-2.5">
+                <i data-lucide="scan-line" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold">Баримт эсвэл Банкны Screenshot оруулах</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-3">e-Barimt QR болон Хаан, Голомт, SocialPay дэлгэц танина</p>
+              <button onclick="document.getElementById('ocr-file-input').click()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition">
+                Зураг сонгох / Камер
+              </button>
+            </div>
+
+            <!-- Scanning Animation State -->
+            <div id="ocr-scanning-state" class="hidden py-4 relative">
+              <div class="w-40 h-28 mx-auto rounded-xl bg-slate-800/90 border border-indigo-400/50 relative overflow-hidden flex items-center justify-center">
+                <i data-lucide="receipt" class="w-10 h-10 text-slate-400"></i>
+                <div class="scan-line absolute inset-x-0 top-0 h-1 bg-indigo-400 shadow-[0_0_12px_#818cf8]"></div>
+              </div>
+              <p class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mt-3">OCR + Автомат ангилалт уншиж байна...</p>
+            </div>
+          </div>
+
+          <!-- Sample Mock Receipts for Instant Testing -->
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Туршилтын бэлэн баримтууд (Дарж шалгана уу):</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="simulateOCR('nomin')" class="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 bg-slate-50 dark:bg-slate-800/60 transition flex items-center gap-2.5">
+                <span class="text-lg">🛒</span>
+                <div>
+                  <div class="text-xs font-semibold">Номин И-Баримт QR</div>
+                  <div class="text-[11px] text-slate-500">85,400₮ • Хүнс</div>
+                </div>
+              </button>
+              <button onclick="simulateOCR('monos')" class="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 bg-slate-50 dark:bg-slate-800/60 transition flex items-center gap-2.5">
+                <span class="text-lg">💊</span>
+                <div>
+                  <div class="text-xs font-semibold">Монос Эмийн Сан (Хаан)</div>
+                  <div class="text-[11px] text-slate-500">32,500₮ • Эрүүл мэнд</div>
+                </div>
+              </button>
+              <button onclick="simulateOCR('beautytech')" class="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-emerald-400 dark:hover:border-emerald-500 bg-slate-50 dark:bg-slate-800/60 transition flex items-center gap-2.5">
+                <span class="text-lg">💼</span>
+                <div>
+                  <div class="text-xs font-semibold">BeautyTech Орлого (Голомт)</div>
+                  <div class="text-[11px] text-emerald-600">+1,800,000₮ • Гэрээт</div>
+                </div>
+              </button>
+              <button onclick="simulateOCR('ai_tool')" class="text-left p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 bg-slate-50 dark:bg-slate-800/60 transition flex items-center gap-2.5">
+                <span class="text-lg">🤖</span>
+                <div>
+                  <div class="text-xs font-semibold">Claude / Vercel Баримт</div>
+                  <div class="text-[11px] text-slate-500">68,500₮ • Growth</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: SMART TEXT / SMS -->
+        <div id="panel-sms" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Банкны SMS эсвэл богино тэмдэглэл хуулж тавих:</label>
+            <textarea id="sms-input" rows="3" oninput="parseSmartText()" placeholder="Жишээ: Номин супермаркет 45,000 хүнс эсвэл Хаан банк: -60,000 MNT Петровис ШТС" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="fillSampleSMS('Петровис ШТС 60,000₮ шатахуун')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300">
+              "Петровис ШТС 60,000₮"
+            </button>
+            <button onclick="fillSampleSMS('Sanaa Agency постер захиалга +450,000 орлого')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300">
+              "Sanaa +450,000 орлого"
+            </button>
+            <button onclick="fillSampleSMS('Хүүхдийн живх ба сүү 78,500')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-600 dark:text-slate-300">
+              "Хүүхдийн живх 78,500"
+            </button>
+          </div>
+        </div>
+
+        <!-- Confirmation Form (Shared across OCR, SMS, and Manual) -->
+        <form id="tx-form" onsubmit="submitTransaction(event)" class="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div id="ocr-confidence-banner" class="hidden items-center justify-between px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs">
+            <span class="flex items-center gap-1.5 font-medium"><i data-lucide="check-circle-2" class="w-4 h-4"></i> <span id="ocr-source-label">OCR Амжилттай танилаа</span></span>
+            <span class="font-bold" id="ocr-confidence-score">96% итгэл</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Төрөл</label>
+              <select id="form-type" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="expense">🔴 Зарлага</option>
+                <option value="income">🟢 Орлого</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Дүн (₮)</label>
+              <input type="number" id="form-amount" required min="1" placeholder="0" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Байгууллага / Утга</label>
+              <input type="text" id="form-merchant" required placeholder="Жишээ: Номин" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Категори</label>
+              <select id="form-category" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Хүнс">🛒 Хүнс</option>
+                <option value="Хүүхэд & Гэр">👶 Хүүхэд & Гэр</option>
+                <option value="Эрүүл мэнд">💊 Эрүүл мэнд</option>
+                <option value="Тээвэр & Машин">⛽ Тээвэр & Машин</option>
+                <option value="Байр & Коммунал">🏠 Байр & Коммунал</option>
+                <option value="AI & Багаж">🤖 AI & Багаж</option>
+                <option value="Үндсэн цалин">💳 Үндсэн цалин</option>
+                <option value="Гэрээт & Бизнес">💼 Гэрээт & Бизнес</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Аль данс руу / -аас?</label>
+              <select id="form-account" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="living">1. Living (Өрхийн суурь)</option>
+                <option value="vault">2. Vault (Хамгаалалт & Хөрөнгө)</option>
+                <option value="studio">3. Contract & Studio</option>
+                <option value="growth">4. Growth (Өсөлт & Багаж)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Огноо</label>
+              <input type="date" id="form-date" required class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="form-reimbursable" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+              <span>Нөхөн төлбөр / Баримттай</span>
+            </label>
+            <span class="text-[11px] text-slate-400">Бүртгэх: <strong id="form-member-tag">Байсаа</strong></span>
+          </div>
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+            <i data-lucide="check" class="w-4 h-4"></i> Баталгаажуулж Хадгалах (1-Tap)
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- INVITE FAMILY MEMBER MODAL -->
+  <div id="invite-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 fade-in">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base">Гэр Бүлийн Гишүүн Урих</h3>
+        <button onclick="closeInviteModal()" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Урилгын линк эсвэл QR кодоор хэдэн ч гишүүн нэгдэж, тал талаас орлого зарлагаа бүртгэх боломжтой.</p>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-medium">Шинэ гишүүний эрх (Role)</label>
+        <select id="invite-role" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm outline-none">
+          <option value="member">Member (Гишүүн — Дундын данс руу бүртгэх, тайлан харах)</option>
+          <option value="contributor">Contributor (Хязгаарлагдмал — Зөвхөн зарлага бүртгэх)</option>
+        </select>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+        <code class="text-xs text-indigo-600 dark:text-indigo-400 truncate">https://finance.baysaa.app/join/FAM-8924-X</code>
+        <button onclick="copyInviteLink(this)" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold shrink-0 hover:bg-indigo-700 transition">Хуулах</button>
+      </div>
+
+      <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+        <p class="text-xs font-semibold mb-2">Одоогийн гишүүд (2)</p>
+        <div class="space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span> <strong>Байсаа</strong> (Админ)</div>
+            <span class="text-slate-400">Бүх эрх</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> <strong>Анужин</strong> (Гишүүн)</div>
+            <span class="text-slate-400">Өрхийн дундын</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed top-20 right-4 z-50 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 fade-in">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+    <span id="toast-msg">Амжилттай хадгалагдлаа</span>
+  </div>
+
+  <script>
+    // --- MOCK DATA ---
+    let activeMember = 'baysaa';
+    let currentCaptureSource = 'Гар';
+
+    const members = {
+      baysaa: { name: 'Байсаа', role: 'Админ', color: 'indigo' },
+      anujin: { name: 'Анужин', role: 'Гишүүн', color: 'emerald' }
+    };
+
+    const accounts = [
+      { id: 'living', name: '1. Living (Өрхийн Суурь)', desc: 'Цалин → Хүнс, Хүүхэд, Байр', balance: 2450000, visibility: 'Shared', color: 'indigo', icon: 'home' },
+      { id: 'vault', name: '2. Vault (Хөрөнгө & Хамгаалалт)', desc: 'Эрсдэлийн сан → Машин → Байр', balance: 14800000, visibility: 'Shared', color: 'violet', icon: 'shield-check' },
+      { id: 'studio', name: '3. Contract & Studio', desc: 'BeautyTech, Sanaa Agency', balance: 3200000, visibility: 'Private', color: 'emerald', icon: 'briefcase' },
+      { id: 'growth', name: '4. Growth (Өсөлт & Багаж)', desc: 'AI, Сервер, Сургалт', balance: 680000, visibility: 'Private', color: 'amber', icon: 'cpu' },
+    ];
+
+    const goals = [
+      { name: 'Эрсдэлийн сан (6 сар)', current: 8500000, target: 15000000, color: 'bg-emerald-500' },
+      { name: 'Гэр бүлийн Машин (2027)', current: 4200000, target: 18000000, color: 'bg-indigo-500' },
+      { name: 'Байрны урьдчилгаа (2028)', current: 2100000, target: 45000000, color: 'bg-violet-500' },
+      { name: 'Эхнэрийн Магистер сан', current: 1200000, target: 8000000, color: 'bg-amber-500' },
+    ];
+
+    const budgets = {
+      'Хүнс': 900000,
+      'Хүүхэд & Гэр': 500000,
+      'Эрүүл мэнд': 250000,
+      'Тээвэр & Машин': 300000,
+      'AI & Багаж': 200000,
+    };
+
+    const merchantRules = {
+      'номин': { category: 'Хүнс', account: 'living', type: 'expense' },
+      'имарт': { category: 'Хүнс', account: 'living', type: 'expense' },
+      'монос': { category: 'Эрүүл мэнд', account: 'living', type: 'expense' },
+      'петровис': { category: 'Тээвэр & Машин', account: 'living', type: 'expense' },
+      'beautytech': { category: 'Гэрээт & Бизнес', account: 'studio', type: 'income' },
+      'sanaa': { category: 'Гэрээт & Бизнес', account: 'studio', type: 'income' },
+      'claude': { category: 'AI & Багаж', account: 'growth', type: 'expense' },
+      'vercel': { category: 'AI & Багаж', account: 'growth', type: 'expense' },
+      'practical': { category: 'Үндсэн цалин', account: 'living', type: 'income' },
+    };
+
+    let transactions = [
+      { id: 1, date: '2026-12-01', member: 'anujin', type: 'expense', amount: 112400, merchant: 'Имарт Хан-Уул', category: 'Хүнс', account: 'living', source: 'QR', reimbursable: false },
+      { id: 2, date: '2026-12-01', member: 'baysaa', type: 'income', amount: 3400000, merchant: 'Practical Даатгал (Цалин)', category: 'Үндсэн цалин', account: 'living', source: 'OCR', ndsh: true, reimbursable: false },
+      { id: 3, date: '2026-11-30', member: 'baysaa', type: 'income', amount: 1500000, merchant: 'BeautyTech Гэрээт', category: 'Гэрээт & Бизнес', account: 'studio', source: 'OCR', ndsh: false, reimbursable: false },
+      { id: 4, date: '2026-11-30', member: 'anujin', type: 'expense', amount: 68000, merchant: 'Маамуу Живх & Хүүхэд', category: 'Хүүхэд & Гэр', account: 'living', source: 'QR', reimbursable: false },
+      { id: 5, date: '2026-11-29', member: 'baysaa', type: 'expense', amount: 68500, merchant: 'Anthropic Claude Pro', category: 'AI & Багаж', account: 'growth', source: 'OCR', reimbursable: true },
+      { id: 6, date: '2026-11-28', member: 'anujin', type: 'expense', amount: 45000, merchant: 'Монос Эмийн Сан', category: 'Эрүүл мэнд', account: 'living', source: 'SMS', reimbursable: true },
+      { id: 7, date: '2026-11-27', member: 'baysaa', type: 'expense', amount: 80000, merchant: 'Петровис ШТС', category: 'Тээвэр & Машин', account: 'living', source: 'QR', reimbursable: false },
+    ];
+
+    const mockOCRPresets = {
+      nomin: { type: 'expense', amount: 85400, merchant: 'Номин Супермаркет', category: 'Хүнс', account: 'living', source: 'e-Barimt QR', confidence: '99%' },
+      monos: { type: 'expense', amount: 32500, merchant: 'Монос Эмийн Сан', category: 'Эрүүл мэнд', account: 'living', source: 'Хаан Банк OCR', confidence: '94%' },
+      beautytech: { type: 'income', amount: 1800000, merchant: 'BeautyTech Гэрээт', category: 'Гэрээт & Бизнес', account: 'studio', source: 'Голомт OCR', confidence: '97%' },
+      ai_tool: { type: 'expense', amount: 68500, merchant: 'Vercel / Claude API', category: 'AI & Багаж', account: 'growth', source: 'Receipt OCR', confidence: '95%' },
+    };
+
+    // --- UTILITIES ---
+    const fmt = (n) => new Intl.NumberFormat('mn-MN').format(Math.round(n)) + ' ₮';
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 2800);
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      lucide.createIcons();
+    }
+
+    function switchMember(id) {
+      activeMember = id;
+      document.querySelectorAll('.member-btn').forEach(btn => {
+        btn.classList.remove('bg-white', 'dark:bg-slate-700', 'shadow-sm', 'text-slate-900', 'dark:text-white');
+        btn.classList.add('text-slate-600', 'dark:text-slate-300');
+      });
+      const activeBtn = document.getElementById(`btn-member-${id}`);
+      activeBtn.classList.add('bg-white', 'dark:bg-slate-700', 'shadow-sm', 'text-slate-900', 'dark:text-white');
+      activeBtn.classList.remove('text-slate-600', 'dark:text-slate-300');
+
+      document.getElementById('active-member-label').textContent = `${members[id].name} (${members[id].role})`;
+      document.getElementById('form-member-tag').textContent = members[id].name;
+    }
+
+    // --- RENDERING ---
+    function renderAll() {
+      renderKPIs();
+      renderAccounts();
+      renderTransactions();
+      renderGoals();
+      renderBudgets();
+      renderRules();
+      lucide.createIcons();
+    }
+
+    function renderKPIs() {
+      const totalBal = accounts.reduce((sum, a) => sum + a.balance, 0);
+      const monthIncome = transactions.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const monthExpense = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const ndshIncome = transactions.filter(t => t.type === 'income' && t.ndsh).reduce((s, t) => s + t.amount, 0);
+      const net = monthIncome - monthExpense;
+      const rate = monthIncome > 0 ? Math.round((net / monthIncome) * 100) : 0;
+
+      const baysaaExp = transactions.filter(t => t.type === 'expense' && t.member === 'baysaa').reduce((s, t) => s + t.amount, 0);
+      const anujinExp = transactions.filter(t => t.type === 'expense' && t.member === 'anujin').reduce((s, t) => s + t.amount, 0);
+      const bPct = monthExpense > 0 ? Math.round((baysaaExp / monthExpense) * 100) : 0;
+      const aPct = monthExpense > 0 ? 100 - bPct : 0;
+
+      document.getElementById('kpi-total-balance').textContent = fmt(totalBal);
+      document.getElementById('kpi-month-income').textContent = '+' + fmt(monthIncome);
+      document.getElementById('kpi-ndsh-info').textContent = `НДШ баталгаажсан: ${fmt(ndshIncome)}`;
+      document.getElementById('kpi-month-expense').textContent = '-' + fmt(monthExpense);
+      document.getElementById('kpi-member-split').textContent = `Байсаа ${bPct}% • Анужин ${aPct}%`;
+      document.getElementById('kpi-net-savings').textContent = (net >= 0 ? '+' : '') + fmt(net);
+      document.getElementById('kpi-savings-rate').textContent = `Хуримтлалын хувь: ${rate}%`;
+    }
+
+    function renderAccounts() {
+      const grid = document.getElementById('accounts-grid');
+      const colorMap = {
+        indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
+        violet: 'bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400',
+        emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+        amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
+      };
+      grid.innerHTML = accounts.map(acc => `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm hover:border-indigo-300 dark:hover:border-indigo-700 transition">
+          <div class="flex items-center justify-between mb-2">
+            <div class="w-8 h-8 rounded-xl ${colorMap[acc.color]} flex items-center justify-center">
+              <i data-lucide="${acc.icon}" class="w-4 h-4"></i>
+            </div>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${acc.visibility === 'Shared' ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300'}">
+              ${acc.visibility === 'Shared' ? '👨‍👩‍👧 Дундын' : '🔒 Хувийн'}
+            </span>
+          </div>
+          <div class="font-bold text-sm truncate">${acc.name}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mb-2 truncate">${acc.desc}</div>
+          <div class="text-lg font-extrabold tracking-tight">${fmt(acc.balance)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderTransactions() {
+      const fMember = document.getElementById('filter-member').value;
+      const fAcc = document.getElementById('filter-account').value;
+      const fType = document.getElementById('filter-type').value;
+
+      const filtered = transactions.filter(t => {
+        if (fMember !== 'all' && t.member !== fMember) return false;
+        if (fAcc !== 'all' && t.account !== fAcc) return false;
+        if (fType !== 'all' && t.type !== fType) return false;
+        return true;
+      });
+
+      const list = document.getElementById('transactions-list');
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">Тохирох гүйлгээ олдсонгүй.</div>`;
+        return;
+      }
+
+      const accNames = { living: 'Living', vault: 'Vault', studio: 'Studio', growth: 'Growth' };
+      const cats = ['Хүнс', 'Хүүхэд & Гэр', 'Эрүүл мэнд', 'Тээвэр & Машин', 'Байр & Коммунал', 'AI & Багаж', 'Үндсэн цалин', 'Гэрээт & Бизнес'];
+
+      list.innerHTML = filtered.map(t => {
+        const m = members[t.member];
+        const isInc = t.type === 'income';
+        return `
+          <div class="p-3.5 sm:px-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold ${isInc ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}">
+                ${isInc ? '↓' : '↑'}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-semibold text-sm truncate">${t.merchant}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 font-semibold">${t.source}</span>
+                  ${t.reimbursable ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-medium">🧾 Баримттай</span>` : ''}
+                  ${t.ndsh ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-medium">НДШ ✓</span>` : ''}
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
+                  <span class="inline-flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-${m.color}-500"></span>${m.name}
+                  </span>
+                  <span>•</span>
+                  <span>${t.date}</span>
+                  <span>•</span>
+                  <span>${accNames[t.account]}</span>
+                  <span>•</span>
+                  <select onchange="learnCategory(${t.id}, this.value)" class="bg-transparent border-b border-dashed border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 font-medium outline-none cursor-pointer">
+                    ${cats.map(c => `<option value="${c}" ${c === t.category ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="font-bold text-sm sm:text-base ${isInc ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}">
+                ${isInc ? '+' : '-'}${fmt(t.amount)}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function learnCategory(txId, newCat) {
+      const tx = transactions.find(t => t.id === txId);
+      if (!tx) return;
+      tx.category = newCat;
+      const key = tx.merchant.split(' ')[0].toLowerCase();
+      merchantRules[key] = { category: newCat, account: tx.account, type: tx.type };
+      renderRules();
+      renderBudgets();
+      showToast(`"${key}" → "${newCat}" дүрмийг систем цээжиллээ!`);
+    }
+
+    function renderGoals() {
+      const el = document.getElementById('goals-list');
+      el.innerHTML = goals.map(g => {
+        const pct = Math.min(100, Math.round((g.current / g.target) * 100));
+        return `
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="font-semibold">${g.name}</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200">${pct}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="${g.color} h-full rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+            </div>
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>${fmt(g.current)}</span>
+              <span>Зорилт: ${fmt(g.target)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderBudgets() {
+      const el = document.getElementById('budgets-list');
+      el.innerHTML = Object.entries(budgets).map(([cat, limit]) => {
+        const spent = transactions.filter(t => t.type === 'expense' && t.category === cat).reduce((s, t) => s + t.amount, 0);
+        const pct = Math.min(100, Math.round((spent / limit) * 100));
+        const barColor = pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-indigo-500';
+        return `
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-medium">${cat}</span>
+              <span class="text-slate-500 dark:text-slate-400">${fmt(spent)} / ${fmt(limit)}</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="${barColor} h-full rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderRules() {
+      const entries = Object.entries(merchantRules);
+      document.getElementById('rules-count').textContent = `${entries.length} дүрэм`;
+      document.getElementById('rules-list').innerHTML = entries.map(([k, v]) => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[11px] text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
+          <strong>${k}</strong> → ${v.category}
+        </span>
+      `).join('');
+    }
+
+    // --- CAPTURE MODAL LOGIC ---
+    function openCaptureModal(tab = 'ocr') {
+      document.getElementById('capture-modal').classList.remove('hidden');
+      document.getElementById('form-date').value = new Date().toISOString().split('T')[0];
+      document.getElementById('form-member-tag').textContent = members[activeMember].name;
+      switchCaptureTab(tab);
+    }
+
+    function closeCaptureModal() {
+      document.getElementById('capture-modal').classList.add('hidden');
+      document.getElementById('ocr-confidence-banner').classList.add('hidden');
+    }
+
+    function switchCaptureTab(tab) {
+      document.querySelectorAll('.capture-tab').forEach(b => {
+        b.classList.remove('border-indigo-600', 'text-indigo-600', 'font-semibold');
+        b.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+      });
+      const active = document.getElementById(`tab-${tab}`);
+      active.classList.add('border-indigo-600', 'text-indigo-600', 'font-semibold');
+      active.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+
+      document.getElementById('panel-ocr').classList.toggle('hidden', tab !== 'ocr');
+      document.getElementById('panel-sms').classList.toggle('hidden', tab !== 'sms');
+
+      if (tab === 'manual') {
+        currentCaptureSource = 'Гар';
+        document.getElementById('ocr-confidence-banner').classList.add('hidden');
+      }
+    }
+
+    function simulateOCR(presetKey) {
+      const preset = mockOCRPresets[presetKey];
+      runOCRAnimation(() => {
+        fillFormFromDetection(preset);
+      });
+    }
+
+    function handleRealFileUpload(e) {
+      if (!e.target.files || !e.target.files[0]) return;
+      const fileName = e.target.files[0].name;
+      runOCRAnimation(() => {
+        fillFormFromDetection({
+          type: 'expense',
+          amount: 54200,
+          merchant: fileName.replace(/\.[^/.]+$/, '').slice(0, 20) || 'И-Баримт',
+          category: 'Хүнс',
+          account: 'living',
+          source: 'Uploaded OCR',
+          confidence: '92%'
+        });
+      });
+    }
+
+    function runOCRAnimation(callback) {
+      document.getElementById('ocr-idle-state').classList.add('hidden');
+      document.getElementById('ocr-scanning-state').classList.remove('hidden');
+      setTimeout(() => {
+        document.getElementById('ocr-scanning-state').classList.add('hidden');
+        document.getElementById('ocr-idle-state').classList.remove('hidden');
+        callback();
+      }, 950);
+    }
+
+    function fillFormFromDetection(data) {
+      document.getElementById('form-type').value = data.type;
+      document.getElementById('form-amount').value = data.amount;
+      document.getElementById('form-merchant').value = data.merchant;
+      document.getElementById('form-category').value = data.category;
+      document.getElementById('form-account').value = data.account;
+      currentCaptureSource = data.source.includes('QR') ? 'QR' : 'OCR';
+
+      const banner = document.getElementById('ocr-confidence-banner');
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      document.getElementById('ocr-source-label').textContent = `${data.source} танилаа`;
+      document.getElementById('ocr-confidence-score').textContent = `${data.confidence} итгэл`;
+    }
+
+    function fillSampleSMS(text) {
+      document.getElementById('sms-input').value = text;
+      parseSmartText();
+    }
+
+    function parseSmartText() {
+      const text = document.getElementById('sms-input').value.trim();
+      if (!text) return;
+
+      currentCaptureSource = 'SMS';
+      const lower = text.toLowerCase();
+
+      // Extract amount
+      const numMatch = text.replace(/,/g, '').match(/\d+/);
+      if (numMatch) {
+        document.getElementById('form-amount').value = parseInt(numMatch[0], 10);
+      }
+
+      // Detect income vs expense
+      const isIncome = text.includes('+') || lower.includes('орлого') || lower.includes('цалин');
+      document.getElementById('form-type').value = isIncome ? 'income' : 'expense';
+
+      // Match merchant rules
+      let matched = false;
+      for (const [key, rule] of Object.entries(merchantRules)) {
+        if (lower.includes(key)) {
+          document.getElementById('form-merchant').value = key.charAt(0).toUpperCase() + key.slice(1);
+          document.getElementById('form-category').value = rule.category;
+          document.getElementById('form-account').value = rule.account;
+          document.getElementById('form-type').value = rule.type;
+          matched = true;
+          break;
+        }
+      }
+
+      if (!matched) {
+        if (lower.includes('живх') || lower.includes('сүү') || lower.includes('хүүхэд')) {
+          document.getElementById('form-merchant').value = 'Хүүхдийн дэлгүүр';
+          document.getElementById('form-category').value = 'Хүүхэд & Гэр';
+          document.getElementById('form-account').value = 'living';
+        } else {
+          document.getElementById('form-merchant').value = text.split(/\d/)[0].trim() || 'Шууд тэмдэглэл';
+        }
+      }
+
+      const banner = document.getElementById('ocr-confidence-banner');
+      banner.classList.remove('hidden');
+      banner.classList.add('flex');
+      document.getElementById('ocr-source-label').textContent = 'Текстээс автоматаар задлав';
+      document.getElementById('ocr-confidence-score').textContent = matched ? 'Дүрэм таарсан' : 'Автомат';
+    }
+
+    function submitTransaction(e) {
+      e.preventDefault();
+      const type = document.getElementById('form-type').value;
+      const amount = parseInt(document.getElementById('form-amount').value, 10);
+      const merchant = document.getElementById('form-merchant').value.trim();
+      const category = document.getElementById('form-category').value;
+      const accountId = document.getElementById('form-account').value;
+      const date = document.getElementById('form-date').value;
+      const reimbursable = document.getElementById('form-reimbursable').checked;
+
+      // Add transaction
+      transactions.unshift({
+        id: Date.now(),
+        date,
+        member: activeMember,
+        type,
+        amount,
+        merchant,
+        category,
+        account: accountId,
+        source: currentCaptureSource,
+        reimbursable,
+        ndsh: category === 'Үндсэн цалин'
+      });
+
+      // Update account balance
+      const acc = accounts.find(a => a.id === accountId);
+      if (acc) {
+        acc.balance += (type === 'income' ? amount : -amount);
+      }
+
+      // Learn rule automatically
+      const key = merchant.split(' ')[0].toLowerCase();
+      if (key.length > 2) {
+        merchantRules[key] = { category, account: accountId, type };
+      }
+
+      e.target.reset();
+      closeCaptureModal();
+      renderAll();
+      showToast(`${members[activeMember].name}: ${fmt(amount)} бүртгэгдлээ!`);
+    }
+
+    // --- INVITE MODAL ---
+    function openInviteModal() {
+      document.getElementById('invite-modal').classList.remove('hidden');
+    }
+    function closeInviteModal() {
+      document.getElementById('invite-modal').classList.add('hidden');
+    }
+    function copyInviteLink(btn) {
+      navigator.clipboard?.writeText('https://finance.baysaa.app/join/FAM-8924-X');
+      btn.textContent = 'Хуулагдлаа ✓';
+      setTimeout(() => btn.textContent = 'Хуулах', 2000);
+    }
+
+    // Init
+    renderAll();
+  </script>
+</body>
+</html>
