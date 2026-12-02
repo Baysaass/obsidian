@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/axum" },
+    { "source": "/server_settings.js", "destination": "/api/axum" },
+    { "source": "/desktop", "destination": "/desktop.html" },
+    { "source": "/mobile", "destination": "/mobile.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(js|css|fonts|img)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(.*)\\.html",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ]
+}

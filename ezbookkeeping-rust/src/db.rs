@@ -1,415 +1,291 @@
+//! Postgres data access. All money values are whole MNT.
+
 use crate::models::{
     CashflowForecast, CategoryItem, CreateTransactionReq, FamilyAccount, FamilyMember, FamilyState,
     FamilyTransaction, InsightAlert, InsightsResponse, ProductCatalogEntry, ProductSummary,
     ReceiptLineItem, RecurringBill, SafetyCondition, SavingsGoal, UpcomingBillInfo,
 };
-use rusqlite::{params, Connection, Result};
+use sqlx::postgres::{PgConnection, PgPool, PgPoolOptions, PgRow};
+use sqlx::{Result, Row};
 use std::collections::{BTreeMap, HashMap};
 
-pub fn init_db(conn: &Connection) -> Result<()> {
-    conn.execute_batch(
-        "
-        CREATE TABLE IF NOT EXISTS members (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            role TEXT NOT NULL,
-            role_label TEXT NOT NULL,
-            color TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS accounts (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            cls TEXT NOT NULL,
-            desc TEXT NOT NULL,
-            balance INTEGER NOT NULL,
-            visibility TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS goals (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            current INTEGER NOT NULL,
-            target INTEGER NOT NULL,
-            color TEXT NOT NULL,
-            target_date TEXT
-        );
-        CREATE TABLE IF NOT EXISTS transactions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            date TEXT NOT NULL,
-            member_id TEXT NOT NULL,
-            tx_type TEXT NOT NULL,
-            amount INTEGER NOT NULL,
-            merchant TEXT NOT NULL,
-            category TEXT NOT NULL,
-            account_id TEXT NOT NULL,
-            source TEXT NOT NULL,
-            reimbursable INTEGER NOT NULL DEFAULT 0,
-            ndsh INTEGER NOT NULL DEFAULT 0,
-            items_json TEXT NOT NULL DEFAULT '[]'
-        );
-        CREATE TABLE IF NOT EXISTS recurring_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind TEXT NOT NULL,
-            name TEXT NOT NULL,
-            amount INTEGER NOT NULL,
-            day INTEGER NOT NULL,
-            account_id TEXT NOT NULL,
-            category TEXT NOT NULL,
-            paid INTEGER NOT NULL DEFAULT 0,
-            paused INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS safety_conditions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            label TEXT NOT NULL,
-            done INTEGER NOT NULL DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS categories (
-            id TEXT PRIMARY KEY,
-            parent_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            cat_type INTEGER NOT NULL,
-            icon TEXT NOT NULL DEFAULT '1',
-            icon_type INTEGER NOT NULL DEFAULT 1,
-            color TEXT NOT NULL DEFAULT 'ff9800',
-            comment TEXT NOT NULL DEFAULT '',
-            display_order INTEGER NOT NULL DEFAULT 1,
-            visible INTEGER NOT NULL DEFAULT 1
-        );
-        CREATE TABLE IF NOT EXISTS merchant_rules (
-            keyword TEXT PRIMARY KEY,
-            category_name TEXT NOT NULL,
-            tx_type TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS app_settings (
-            key TEXT PRIMARY KEY,
-            value TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS product_catalog (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            item_name TEXT NOT NULL,
-            normalized_name TEXT NOT NULL,
-            category TEXT NOT NULL,
-            store_name TEXT NOT NULL,
-            price INTEGER NOT NULL,
-            qty INTEGER NOT NULL DEFAULT 1,
-            purchased_at TEXT NOT NULL
-        );
-        ",
-    )?;
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
-    let count: i64 = conn.query_row("SELECT COUNT(*) FROM members", [], |r| r.get(0))?;
-    if count == 0 {
-        seed_defaults(conn)?;
+/// Opens a small pool (serverless-friendly) and applies pending migrations.
+pub async fn connect(database_url: &str, run_migrations: bool) -> anyhow_like::Result<PgPool> {
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(std::time::Duration::from_secs(10))
+        .connect(database_url)
+        .await
+        .map_err(|e| anyhow_like::Error(format!("database connect failed: {e}")))?;
+    if run_migrations {
+        MIGRATOR
+            .run(&pool)
+            .await
+            .map_err(|e| anyhow_like::Error(format!("migrations failed: {e}")))?;
     }
-    let cat_count: i64 = conn.query_row("SELECT COUNT(*) FROM categories", [], |r| r.get(0))?;
-    if cat_count == 0 {
-        seed_default_categories(conn)?;
+    Ok(pool)
+}
+
+pub mod anyhow_like {
+    #[derive(Debug)]
+    pub struct Error(pub String);
+    impl std::fmt::Display for Error {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.0)
+        }
     }
-    conn.execute(
-        "INSERT OR IGNORE INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
-         VALUES ('207', '200', 'Банкны шимтгэл & Хураамж', 2, '1', 1, '795548', '', 7, 1)",
-        [],
-    )?;
+    impl std::error::Error for Error {}
+    pub type Result<T> = std::result::Result<T, Error>;
+}
+
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+// ---------------------------------------------------------------- users
+
+#[derive(Debug, Clone)]
+pub struct UserRecord {
+    pub id: i64,
+    pub username: String,
+    pub nickname: String,
+    pub email: String,
+    pub password_hash: String,
+    pub member_id: String,
+    pub role: String,
+    pub token_version: i64,
+}
+
+fn user_from_row(r: &PgRow) -> Result<UserRecord> {
+    Ok(UserRecord {
+        id: r.try_get("id")?,
+        username: r.try_get("username")?,
+        nickname: r.try_get("nickname")?,
+        email: r.try_get("email")?,
+        password_hash: r.try_get("password_hash")?,
+        member_id: r.try_get("member_id")?,
+        role: r.try_get("role")?,
+        token_version: r.try_get("token_version")?,
+    })
+}
+
+const USER_COLS: &str =
+    "id, username, nickname, email, password_hash, member_id, role, token_version";
+
+pub async fn find_user_by_login(pool: &PgPool, login: &str) -> Result<Option<UserRecord>> {
+    let sql = format!(
+        "SELECT {USER_COLS} FROM users WHERE lower(username) = lower($1) OR (email <> '' AND lower(email) = lower($1))"
+    );
+    let row = sqlx::query(&sql).bind(login.trim()).fetch_optional(pool).await?;
+    row.as_ref().map(user_from_row).transpose()
+}
+
+pub async fn find_user_by_id(pool: &PgPool, id: i64) -> Result<Option<UserRecord>> {
+    let sql = format!("SELECT {USER_COLS} FROM users WHERE id = $1");
+    let row = sqlx::query(&sql).bind(id).fetch_optional(pool).await?;
+    row.as_ref().map(user_from_row).transpose()
+}
+
+pub async fn update_user_password(pool: &PgPool, id: i64, password_hash: &str) -> Result<i64> {
+    let row = sqlx::query(
+        "UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2 RETURNING token_version",
+    )
+    .bind(password_hash)
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    row.try_get(0)
+}
+
+pub async fn update_user_nickname(pool: &PgPool, id: i64, nickname: &str) -> Result<()> {
+    sqlx::query("UPDATE users SET nickname = $1 WHERE id = $2")
+        .bind(nickname)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("UPDATE members SET name = $1 WHERE id = (SELECT member_id FROM users WHERE id = $2)")
+        .bind(nickname)
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
-fn seed_defaults(conn: &Connection) -> Result<()> {
-    conn.execute(
-        "INSERT INTO members (id, name, role, role_label, color) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params!["baysaa", "Байсаа", "owner", "Админ", "primary"],
-    )?;
-    conn.execute(
-        "INSERT INTO members (id, name, role, role_label, color) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params!["anujin", "Анужин", "member", "Гишүүн", "success"],
-    )?;
-
-    let default_accounts = [
-        (
-            "living",
-            "1. Living (Өрхийн Суурь)",
-            "living",
-            "Цалин → Хүнс, Хүүхэд, Байр",
-            2450000,
-            "Shared",
-        ),
-        (
-            "vault",
-            "2. Vault (Хөрөнгө & Хамгаалалт)",
-            "vault",
-            "Эрсдэлийн сан → Машин → Байр",
-            14800000,
-            "Shared",
-        ),
-        (
-            "studio",
-            "3. Contract & Studio",
-            "studio",
-            "BeautyTech, Sanaa Agency",
-            3200000,
-            "Private",
-        ),
-        (
-            "growth",
-            "4. Growth (Өсөлт & Багаж)",
-            "growth",
-            "AI, Сервер, Сургалт",
-            680000,
-            "Private",
-        ),
-    ];
-    for (id, name, cls, desc, bal, vis) in default_accounts {
-        conn.execute(
-            "INSERT INTO accounts (id, name, cls, desc, balance, visibility) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![id, name, cls, desc, bal, vis],
-        )?;
-    }
-
-    let default_goals = [
-        (
-            "Эрсдэлийн сан (6 сар)",
-            8500000,
-            15000000,
-            "success",
-            "2027-06-01",
-        ),
-        (
-            "Гэр бүлийн Машин (2027)",
-            4200000,
-            18000000,
-            "primary",
-            "2027-09-01",
-        ),
-        (
-            "Байрны урьдчилгаа (2028)",
-            2100000,
-            45000000,
-            "secondary",
-            "2028-10-01",
-        ),
-        (
-            "Эхнэрийн Магистер сан",
-            1200000,
-            8000000,
-            "warning",
-            "2027-09-01",
-        ),
-    ];
-    for (name, cur, target, color, dt) in default_goals {
-        conn.execute(
-            "INSERT INTO goals (name, current, target, color, target_date) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![name, cur, target, color, dt],
-        )?;
-    }
-
-    let default_recurring = [
-        (
-            "utility",
-            "Байрны түрээс",
-            1400000,
-            1,
-            "living",
-            "Байр & Коммунал",
-            1,
-            0,
-        ),
-        (
-            "utility",
-            "СӨХ & Орцны хураамж",
-            55000,
-            10,
-            "living",
-            "Байр & Коммунал",
-            0,
-            0,
-        ),
-        (
-            "utility",
-            "УБЦТС (Цахилгаан / Тог)",
-            48500,
-            15,
-            "living",
-            "Байр & Коммунал",
-            0,
-            0,
-        ),
-        (
-            "utility",
-            "ОСНААУГ (Ус & Дулаан)",
-            62000,
-            20,
-            "living",
-            "Байр & Коммунал",
-            0,
-            0,
-        ),
-        (
-            "utility",
-            "Univision (Интернет & ТВ)",
-            59000,
-            25,
-            "living",
-            "Байр & Коммунал",
-            0,
-            0,
-        ),
-        (
-            "subscription",
-            "Anthropic Claude Pro ($20)",
-            68500,
-            5,
-            "growth",
-            "AI & Багаж",
-            1,
-            0,
-        ),
-        (
-            "subscription",
-            "Vercel Pro ($20)",
-            68500,
-            12,
-            "growth",
-            "AI & Багаж",
-            0,
-            0,
-        ),
-        (
-            "subscription",
-            "Unitel Гар утас (Гэр бүл)",
-            45000,
-            18,
-            "living",
-            "Байр & Коммунал",
-            0,
-            0,
-        ),
-        (
-            "subscription",
-            "iCloud+ 200GB",
-            10500,
-            22,
-            "living",
-            "AI & Багаж",
-            0,
-            0,
-        ),
-    ];
-    for (kind, name, amt, day, acc, cat, paid, paused) in default_recurring {
-        conn.execute(
-            "INSERT INTO recurring_items (kind, name, amount, day, account_id, category, paid, paused) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![kind, name, amt, day, acc, cat, paid, paused],
-        )?;
-    }
-
-    let safety = [
-        ("Байрны зээлийн шийдэл гарсан байх", 0),
-        ("6 сарын Эрсдэлийн сан бэлэн байх", 0),
-        ("Давтагдах орлого (3–6 сар) > Үндсэн цалингийн 100%", 0),
-        ("Эхнэрийн сургалт / хүүхдийн хуваарь тогтворжсон", 1),
-    ];
-    for (label, done) in safety {
-        conn.execute(
-            "INSERT INTO safety_conditions (label, done) VALUES (?1, ?2)",
-            params![label, done],
-        )?;
-    }
-
-    Ok(())
+/// Creates the member row (if missing) and the login for it, or resets the password if the user exists.
+pub async fn upsert_user(
+    pool: &PgPool,
+    username: &str,
+    nickname: &str,
+    role: &str,
+    password_hash: &str,
+) -> Result<()> {
+    let member_id = username.to_lowercase();
+    let role_label = if role == "owner" { "Админ" } else { "Гишүүн" };
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO members (id, name, role, role_label, color) VALUES ($1, $2, $3, $4, 'primary')
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, role_label = EXCLUDED.role_label",
+    )
+    .bind(&member_id)
+    .bind(nickname)
+    .bind(role)
+    .bind(role_label)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO users (username, nickname, password_hash, member_id, role) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (username) DO UPDATE SET nickname = EXCLUDED.nickname, password_hash = EXCLUDED.password_hash,
+             role = EXCLUDED.role, token_version = users.token_version + 1",
+    )
+    .bind(&member_id)
+    .bind(nickname)
+    .bind(password_hash)
+    .bind(&member_id)
+    .bind(role)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
 }
 
-pub fn get_full_state(conn: &Connection) -> Result<FamilyState> {
-    let mut stmt = conn.prepare("SELECT id, name, role, role_label, color FROM members")?;
-    let members = stmt
-        .query_map([], |r| {
+// ---------------------------------------------------------------- family state
+
+fn tx_from_row(r: &PgRow) -> Result<FamilyTransaction> {
+    let items_str: String = r.try_get("items_json")?;
+    Ok(FamilyTransaction {
+        id: r.try_get("id")?,
+        date: r.try_get("date")?,
+        member_id: r.try_get("member_id")?,
+        tx_type: r.try_get("tx_type")?,
+        amount: r.try_get("amount")?,
+        merchant: r.try_get("merchant")?,
+        category: r.try_get("category")?,
+        account_id: r.try_get("account_id")?,
+        source: r.try_get("source")?,
+        reimbursable: r.try_get("reimbursable")?,
+        ndsh: r.try_get("ndsh")?,
+        items: serde_json::from_str::<Vec<ReceiptLineItem>>(&items_str).unwrap_or_default(),
+    })
+}
+
+pub async fn list_accounts(pool: &PgPool) -> Result<Vec<FamilyAccount>> {
+    sqlx::query(
+        r#"SELECT id, name, cls, "desc", balance, visibility FROM accounts ORDER BY created_at ASC, id ASC"#,
+    )
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|r| {
+        Ok(FamilyAccount {
+            id: r.try_get("id")?,
+            name: r.try_get("name")?,
+            cls: r.try_get("cls")?,
+            desc: r.try_get("desc")?,
+            balance: r.try_get("balance")?,
+            visibility: r.try_get("visibility")?,
+        })
+    })
+    .collect()
+}
+
+pub async fn insert_account(pool: &PgPool, name: &str, comment: &str, balance: i64) -> Result<String> {
+    let id = now_millis().to_string();
+    sqlx::query(
+        r#"INSERT INTO accounts (id, name, cls, "desc", balance, visibility) VALUES ($1, $2, 'living', $3, $4, 'Shared')"#,
+    )
+    .bind(&id)
+    .bind(name)
+    .bind(comment)
+    .bind(balance)
+    .execute(pool)
+    .await?;
+    Ok(id)
+}
+
+pub async fn list_transactions(pool: &PgPool) -> Result<Vec<FamilyTransaction>> {
+    sqlx::query(
+        "SELECT id, date, member_id, tx_type, amount, merchant, category, account_id, source, reimbursable, ndsh, items_json
+         FROM transactions ORDER BY id DESC",
+    )
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(tx_from_row)
+    .collect()
+}
+
+pub async fn get_full_state(pool: &PgPool) -> Result<FamilyState> {
+    let members = sqlx::query("SELECT id, name, role, role_label, color FROM members ORDER BY id")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| {
             Ok(FamilyMember {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                role: r.get(2)?,
-                role_label: r.get(3)?,
-                color: r.get(4)?,
+                id: r.try_get("id")?,
+                name: r.try_get("name")?,
+                role: r.try_get("role")?,
+                role_label: r.try_get("role_label")?,
+                color: r.try_get("color")?,
             })
-        })?
+        })
         .collect::<Result<Vec<_>>>()?;
 
-    let mut stmt = conn.prepare("SELECT id, name, cls, desc, balance, visibility FROM accounts")?;
-    let accounts = stmt
-        .query_map([], |r| {
-            Ok(FamilyAccount {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                cls: r.get(2)?,
-                desc: r.get(3)?,
-                balance: r.get(4)?,
-                visibility: r.get(5)?,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
+    let accounts = list_accounts(pool).await?;
 
-    let mut stmt =
-        conn.prepare("SELECT id, name, current, target, color, target_date FROM goals")?;
-    let goals = stmt
-        .query_map([], |r| {
+    let goals = sqlx::query("SELECT id, name, current, target, color, target_date FROM goals ORDER BY id")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| {
             Ok(SavingsGoal {
-                id: r.get(0)?,
-                name: r.get(1)?,
-                current: r.get(2)?,
-                target: r.get(3)?,
-                color: r.get(4)?,
-                target_date: r.get(5)?,
+                id: r.try_get("id")?,
+                name: r.try_get("name")?,
+                current: r.try_get("current")?,
+                target: r.try_get("target")?,
+                color: r.try_get("color")?,
+                target_date: r.try_get("target_date")?,
             })
-        })?
+        })
         .collect::<Result<Vec<_>>>()?;
 
-    let mut stmt = conn.prepare(
-        "SELECT id, date, member_id, tx_type, amount, merchant, category, account_id, source, reimbursable, ndsh, items_json FROM transactions ORDER BY id DESC",
-    )?;
-    let transactions = stmt
-        .query_map([], |r| {
-            let items_str: String = r.get(11)?;
-            let items: Vec<ReceiptLineItem> = serde_json::from_str(&items_str).unwrap_or_default();
-            Ok(FamilyTransaction {
-                id: r.get(0)?,
-                date: r.get(1)?,
-                member_id: r.get(2)?,
-                tx_type: r.get(3)?,
-                amount: r.get(4)?,
-                merchant: r.get(5)?,
-                category: r.get(6)?,
-                account_id: r.get(7)?,
-                source: r.get(8)?,
-                reimbursable: r.get::<_, i64>(9)? != 0,
-                ndsh: r.get::<_, i64>(10)? != 0,
-                items,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
+    let transactions = list_transactions(pool).await?;
 
-    let mut stmt = conn.prepare(
+    let recurring_items = sqlx::query(
         "SELECT id, kind, name, amount, day, account_id, category, paid, paused FROM recurring_items ORDER BY day ASC",
-    )?;
-    let recurring_items = stmt
-        .query_map([], |r| {
-            Ok(RecurringBill {
-                id: r.get(0)?,
-                kind: r.get(1)?,
-                name: r.get(2)?,
-                amount: r.get(3)?,
-                day: r.get(4)?,
-                account_id: r.get(5)?,
-                category: r.get(6)?,
-                paid: r.get::<_, i64>(7)? != 0,
-                paused: r.get::<_, i64>(8)? != 0,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
+    )
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|r| {
+        Ok(RecurringBill {
+            id: r.try_get("id")?,
+            kind: r.try_get("kind")?,
+            name: r.try_get("name")?,
+            amount: r.try_get("amount")?,
+            day: r.try_get("day")?,
+            account_id: r.try_get("account_id")?,
+            category: r.try_get("category")?,
+            paid: r.try_get("paid")?,
+            paused: r.try_get("paused")?,
+        })
+    })
+    .collect::<Result<Vec<_>>>()?;
 
-    let mut stmt = conn.prepare("SELECT id, label, done FROM safety_conditions ORDER BY id ASC")?;
-    let safety_conditions = stmt
-        .query_map([], |r| {
+    let safety_conditions = sqlx::query("SELECT id, label, done FROM safety_conditions ORDER BY id ASC")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| {
             Ok(SafetyCondition {
-                id: r.get(0)?,
-                label: r.get(1)?,
-                done: r.get::<_, i64>(2)? != 0,
+                id: r.try_get("id")?,
+                label: r.try_get("label")?,
+                done: r.try_get("done")?,
             })
-        })?
+        })
         .collect::<Result<Vec<_>>>()?;
 
     Ok(FamilyState {
@@ -422,121 +298,134 @@ pub fn get_full_state(conn: &Connection) -> Result<FamilyState> {
     })
 }
 
-pub fn insert_transaction(conn: &Connection, req: &CreateTransactionReq) -> Result<i64> {
-    let items_json = serde_json::to_string(&req.items).unwrap_or_else(|_| "[]".to_string());
-    conn.execute(
-        "INSERT INTO transactions (date, member_id, tx_type, amount, merchant, category, account_id, source, reimbursable, ndsh, items_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![
-            req.date,
-            req.member_id,
-            req.tx_type,
-            req.amount,
-            req.merchant,
-            req.category,
-            req.account_id,
-            req.source,
-            i64::from(req.reimbursable),
-            i64::from(req.ndsh),
-            items_json
-        ],
-    )?;
-    let id = conn.last_insert_rowid();
-    let delta = if req.tx_type == "income" {
-        req.amount
+fn signed_delta(tx_type: &str, amount: i64) -> i64 {
+    if tx_type == "income" {
+        amount
     } else {
-        -req.amount
-    };
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![delta, req.account_id],
-    )?;
-    if !req.items.is_empty() {
-        let _ = record_catalog_items(conn, &req.merchant, &req.date, &req.items);
+        -amount
     }
+}
+
+pub async fn insert_transaction(pool: &PgPool, req: &CreateTransactionReq) -> Result<i64> {
+    let items_json = serde_json::to_string(&req.items).unwrap_or_else(|_| "[]".to_string());
+    let mut tx = pool.begin().await?;
+    let id: i64 = sqlx::query(
+        "INSERT INTO transactions (date, member_id, tx_type, amount, merchant, category, account_id, source, reimbursable, ndsh, items_json)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
+    )
+    .bind(&req.date)
+    .bind(&req.member_id)
+    .bind(&req.tx_type)
+    .bind(req.amount)
+    .bind(&req.merchant)
+    .bind(&req.category)
+    .bind(&req.account_id)
+    .bind(&req.source)
+    .bind(req.reimbursable)
+    .bind(req.ndsh)
+    .bind(items_json)
+    .fetch_one(&mut *tx)
+    .await?
+    .try_get(0)?;
+    sqlx::query("UPDATE accounts SET balance = balance + $1 WHERE id = $2")
+        .bind(signed_delta(&req.tx_type, req.amount))
+        .bind(&req.account_id)
+        .execute(&mut *tx)
+        .await?;
+    if !req.items.is_empty() {
+        record_catalog_items(&mut tx, &req.merchant, &req.date, &req.items).await?;
+    }
+    tx.commit().await?;
     Ok(id)
 }
 
-pub fn deposit_goal(conn: &Connection, goal_id: i64, amount: i64) -> Result<()> {
-    conn.execute(
-        "UPDATE goals SET current = current + ?1 WHERE id = ?2",
-        params![amount, goal_id],
-    )?;
+pub async fn transaction_exists(pool: &PgPool, date: &str, amount: i64, merchant: &str) -> Result<bool> {
+    let n: i64 = sqlx::query("SELECT COUNT(*) FROM transactions WHERE date = $1 AND amount = $2 AND merchant = $3")
+        .bind(date)
+        .bind(amount)
+        .bind(merchant)
+        .fetch_one(pool)
+        .await?
+        .try_get(0)?;
+    Ok(n > 0)
+}
+
+pub async fn delete_transaction(pool: &PgPool, id: i64) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let old = sqlx::query("DELETE FROM transactions WHERE id = $1 RETURNING tx_type, amount, account_id")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(old) = old else {
+        return Ok(false);
+    };
+    let tx_type: String = old.try_get(0)?;
+    let amount: i64 = old.try_get(1)?;
+    let account_id: String = old.try_get(2)?;
+    sqlx::query("UPDATE accounts SET balance = balance - $1 WHERE id = $2")
+        .bind(signed_delta(&tx_type, amount))
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+pub async fn deposit_goal(pool: &PgPool, goal_id: i64, amount: i64) -> Result<()> {
+    sqlx::query("UPDATE goals SET current = current + $1 WHERE id = $2")
+        .bind(amount)
+        .bind(goal_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
-pub fn insert_member(conn: &Connection, name: &str, role: &str) -> Result<String> {
-    let id = format!(
-        "m_{}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis())
-            .unwrap_or(0)
-    );
+pub async fn insert_member(pool: &PgPool, name: &str, role: &str) -> Result<String> {
+    let id = format!("m_{}", now_millis());
     let role_label = if role == "member" {
         "Гишүүн"
     } else {
         "Хязгаарлагдмал"
     };
-    conn.execute(
-        "INSERT INTO members (id, name, role, role_label, color) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![id, name, role, role_label, "info"],
-    )?;
+    sqlx::query("INSERT INTO members (id, name, role, role_label, color) VALUES ($1, $2, $3, $4, 'info')")
+        .bind(&id)
+        .bind(name)
+        .bind(role)
+        .bind(role_label)
+        .execute(pool)
+        .await?;
     Ok(id)
 }
 
-fn seed_default_categories(conn: &Connection) -> Result<()> {
-    let defaults = [
-        ("100", "0", "Орлого", 1_i64, "1", "4caf50", 1_i64),
-        ("101", "100", "Үндсэн цалин", 1, "1", "4caf50", 1),
-        ("102", "100", "Гэрээт & Бизнес", 1, "1", "009688", 2),
-        ("103", "100", "Бусад орлого", 1, "1", "8bc34a", 3),
-        ("200", "0", "Өдөр тутмын зардал", 2, "1", "ff9800", 1),
-        ("201", "200", "Хүнс", 2, "1", "ff9800", 1),
-        ("202", "200", "Хүүхэд & Гэр", 2, "1", "2196f3", 2),
-        ("203", "200", "Эрүүл мэнд", 2, "1", "f44336", 3),
-        ("204", "200", "Байр & Коммунал", 2, "1", "9c27b0", 4),
-        ("205", "200", "Тээвэр & Машин", 2, "1", "607d8b", 5),
-        ("206", "200", "AI & Багаж", 2, "1", "3f51b5", 6),
-        ("300", "0", "Шилжүүлэг", 3, "1", "607d8b", 1),
-        ("301", "300", "Данс хооронд", 3, "1", "607d8b", 1),
-    ];
-    for (id, parent_id, name, cat_type, icon, color, display_order) in defaults {
-        conn.execute(
-            "INSERT OR IGNORE INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
-             VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, '', ?7, 1)",
-            params![id, parent_id, name, cat_type, icon, color, display_order],
-        )?;
-    }
-    Ok(())
+// ---------------------------------------------------------------- categories
+
+const CAT_COLS: &str =
+    "id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible";
+
+fn cat_from_row(r: &PgRow) -> Result<CategoryItem> {
+    Ok(CategoryItem {
+        id: r.try_get("id")?,
+        parent_id: r.try_get("parent_id")?,
+        name: r.try_get("name")?,
+        cat_type: r.try_get("cat_type")?,
+        icon: r.try_get("icon")?,
+        icon_type: r.try_get("icon_type")?,
+        color: r.try_get("color")?,
+        comment: r.try_get("comment")?,
+        display_order: r.try_get("display_order")?,
+        visible: r.try_get("visible")?,
+    })
 }
 
-pub fn list_categories(conn: &Connection) -> Result<Vec<CategoryItem>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible
-         FROM categories ORDER BY cat_type ASC, display_order ASC, CAST(id AS INTEGER) ASC",
-    )?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(CategoryItem {
-                id: r.get(0)?,
-                parent_id: r.get(1)?,
-                name: r.get(2)?,
-                cat_type: r.get(3)?,
-                icon: r.get(4)?,
-                icon_type: r.get(5)?,
-                color: r.get(6)?,
-                comment: r.get(7)?,
-                display_order: r.get(8)?,
-                visible: r.get::<_, i64>(9)? != 0,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
-    Ok(rows)
+pub async fn list_categories(pool: &PgPool) -> Result<Vec<CategoryItem>> {
+    let sql = format!(
+        "SELECT {CAT_COLS} FROM categories ORDER BY cat_type ASC, display_order ASC, CAST(id AS BIGINT) ASC"
+    );
+    sqlx::query(&sql).fetch_all(pool).await?.iter().map(cat_from_row).collect()
 }
 
-pub fn insert_category(
-    conn: &Connection,
+pub async fn insert_category(
+    pool: &PgPool,
     cat_type: i64,
     parent_id: &str,
     name: &str,
@@ -549,30 +438,39 @@ pub fn insert_category(
     } else {
         parent_id.to_string()
     };
-    let max_id: i64 = conn
-        .query_row(
-            "SELECT COALESCE(MAX(CAST(id AS INTEGER)), 1000) FROM categories",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(1000);
+    let mut tx = pool.begin().await?;
+    let max_id: i64 = sqlx::query("SELECT COALESCE(MAX(CAST(id AS BIGINT)), 1000) FROM categories")
+        .fetch_one(&mut *tx)
+        .await?
+        .try_get(0)?;
     let next_id = (max_id.max(1000) + 1).to_string();
-    let max_order: i64 = conn
-        .query_row(
-            "SELECT COALESCE(MAX(display_order), 0) FROM categories WHERE cat_type = ?1 AND parent_id = ?2",
-            params![cat_type, resolved_parent],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
+    let max_order: i64 = sqlx::query(
+        "SELECT COALESCE(MAX(display_order), 0) FROM categories WHERE cat_type = $1 AND parent_id = $2",
+    )
+    .bind(cat_type)
+    .bind(&resolved_parent)
+    .fetch_one(&mut *tx)
+    .await?
+    .try_get(0)?;
     let order = max_order + 1;
     let icon_val = if icon.is_empty() { "1" } else { icon };
     let color_val = if color.is_empty() { "ff9800" } else { color };
 
-    conn.execute(
+    sqlx::query(
         "INSERT INTO categories (id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible)
-         VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7, ?8, 1)",
-        params![next_id, resolved_parent, name, cat_type, icon_val, color_val, comment, order],
-    )?;
+         VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8, TRUE)",
+    )
+    .bind(&next_id)
+    .bind(&resolved_parent)
+    .bind(name)
+    .bind(cat_type)
+    .bind(icon_val)
+    .bind(color_val)
+    .bind(comment)
+    .bind(order)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
 
     Ok(CategoryItem {
         id: next_id,
@@ -588,8 +486,8 @@ pub fn insert_category(
     })
 }
 
-pub fn update_category(
-    conn: &Connection,
+pub async fn update_category(
+    pool: &PgPool,
     id: &str,
     name: &str,
     icon: &str,
@@ -597,76 +495,70 @@ pub fn update_category(
     comment: &str,
     visible: bool,
 ) -> Result<Option<CategoryItem>> {
-    let old_name: Option<String> = conn
-        .query_row(
-            "SELECT name FROM categories WHERE id = ?1",
-            params![id],
-            |r| r.get(0),
-        )
-        .ok();
+    let mut tx = pool.begin().await?;
+    let old_name: Option<String> = sqlx::query("SELECT name FROM categories WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|r| r.try_get(0))
+        .transpose()?;
     let Some(old_name) = old_name else {
         return Ok(None);
     };
 
-    conn.execute(
-        "UPDATE categories SET name = ?1, icon = ?2, color = ?3, comment = ?4, visible = ?5 WHERE id = ?6",
-        params![name, icon, color, comment, i64::from(visible), id],
-    )?;
+    sqlx::query("UPDATE categories SET name = $1, icon = $2, color = $3, comment = $4, visible = $5 WHERE id = $6")
+        .bind(name)
+        .bind(icon)
+        .bind(color)
+        .bind(comment)
+        .bind(visible)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
 
     if old_name != name {
-        conn.execute(
-            "UPDATE transactions SET category = ?1 WHERE category = ?2",
-            params![name, old_name],
-        )?;
-        conn.execute(
-            "UPDATE merchant_rules SET category_name = ?1 WHERE category_name = ?2",
-            params![name, old_name],
-        )?;
+        sqlx::query("UPDATE transactions SET category = $1 WHERE category = $2")
+            .bind(name)
+            .bind(&old_name)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE merchant_rules SET category_name = $1 WHERE category_name = $2")
+            .bind(name)
+            .bind(&old_name)
+            .execute(&mut *tx)
+            .await?;
     }
 
-    let item = conn.query_row(
-        "SELECT id, parent_id, name, cat_type, icon, icon_type, color, comment, display_order, visible
-         FROM categories WHERE id = ?1",
-        params![id],
-        |r| {
-            Ok(CategoryItem {
-                id: r.get(0)?,
-                parent_id: r.get(1)?,
-                name: r.get(2)?,
-                cat_type: r.get(3)?,
-                icon: r.get(4)?,
-                icon_type: r.get(5)?,
-                color: r.get(6)?,
-                comment: r.get(7)?,
-                display_order: r.get(8)?,
-                visible: r.get::<_, i64>(9)? != 0,
-            })
-        },
-    )?;
+    let sql = format!("SELECT {CAT_COLS} FROM categories WHERE id = $1");
+    let item = cat_from_row(&sqlx::query(&sql).bind(id).fetch_one(&mut *tx).await?)?;
+    tx.commit().await?;
     Ok(Some(item))
 }
 
-pub fn delete_category(conn: &Connection, id: &str) -> Result<bool> {
-    let affected = conn.execute("DELETE FROM categories WHERE id = ?1", params![id])?;
-    Ok(affected > 0)
+pub async fn delete_category(pool: &PgPool, id: &str) -> Result<bool> {
+    let res = sqlx::query("DELETE FROM categories WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(res.rows_affected() > 0)
 }
 
-pub fn category_name_by_id_db(conn: &Connection, cat_id: &str) -> String {
-    conn.query_row(
-        "SELECT name FROM categories WHERE id = ?1",
-        params![cat_id],
-        |r| r.get::<_, String>(0),
-    )
-    .unwrap_or_else(|_| "Хүнс".to_string())
+/// Category name for an id, from an already-loaded list (avoids a query per row).
+pub fn category_name_by_id(cats: &[CategoryItem], cat_id: &str) -> String {
+    cats.iter()
+        .find(|c| c.id == cat_id)
+        .map(|c| c.name.clone())
+        .unwrap_or_else(|| "Хүнс".to_string())
 }
 
-pub fn category_id_by_name_db(conn: &Connection, name: &str, tx_type: &str) -> String {
-    if let Ok(id) = conn.query_row(
-        "SELECT id FROM categories WHERE name = ?1 ORDER BY CASE WHEN parent_id = '0' THEN 1 ELSE 0 END ASC LIMIT 1",
-        params![name],
-        |r| r.get::<_, String>(0),
-    ) {
-        return id;
+/// Category id for a name, preferring sub-categories, from an already-loaded list.
+pub fn category_id_by_name(cats: &[CategoryItem], name: &str, tx_type: &str) -> String {
+    if let Some(c) = cats
+        .iter()
+        .filter(|c| c.name == name)
+        .min_by_key(|c| if c.parent_id == "0" { 1 } else { 0 })
+    {
+        return c.id.clone();
     }
     if tx_type == "income" {
         "101".to_string()
@@ -675,58 +567,53 @@ pub fn category_id_by_name_db(conn: &Connection, name: &str, tx_type: &str) -> S
     }
 }
 
-pub fn update_transaction(conn: &Connection, id: i64, req: &CreateTransactionReq) -> Result<bool> {
-    let old: Option<(String, i64, String)> = conn
-        .query_row(
-            "SELECT tx_type, amount, account_id FROM transactions WHERE id = ?1",
-            params![id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .ok();
-    let Some((old_type, old_amount, old_acc)) = old else {
+pub async fn update_transaction(pool: &PgPool, id: i64, req: &CreateTransactionReq) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let old = sqlx::query("SELECT tx_type, amount, account_id FROM transactions WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(old) = old else {
         return Ok(false);
     };
+    let old_type: String = old.try_get(0)?;
+    let old_amount: i64 = old.try_get(1)?;
+    let old_acc: String = old.try_get(2)?;
 
-    let old_delta = if old_type == "income" {
-        old_amount
-    } else {
-        -old_amount
-    };
-    conn.execute(
-        "UPDATE accounts SET balance = balance - ?1 WHERE id = ?2",
-        params![old_delta, old_acc],
-    )?;
+    sqlx::query("UPDATE accounts SET balance = balance - $1 WHERE id = $2")
+        .bind(signed_delta(&old_type, old_amount))
+        .bind(&old_acc)
+        .execute(&mut *tx)
+        .await?;
 
     let items_json = serde_json::to_string(&req.items).unwrap_or_else(|_| "[]".to_string());
-    conn.execute(
+    sqlx::query(
         "UPDATE transactions
-         SET date = ?1, member_id = ?2, tx_type = ?3, amount = ?4, merchant = ?5, category = ?6, account_id = ?7, source = ?8, reimbursable = ?9, ndsh = ?10, items_json = ?11
-         WHERE id = ?12",
-        params![
-            req.date,
-            req.member_id,
-            req.tx_type,
-            req.amount,
-            req.merchant,
-            req.category,
-            req.account_id,
-            req.source,
-            i64::from(req.reimbursable),
-            i64::from(req.ndsh),
-            items_json,
-            id
-        ],
-    )?;
+         SET date = $1, member_id = $2, tx_type = $3, amount = $4, merchant = $5, category = $6, account_id = $7,
+             source = $8, reimbursable = $9, ndsh = $10, items_json = $11
+         WHERE id = $12",
+    )
+    .bind(&req.date)
+    .bind(&req.member_id)
+    .bind(&req.tx_type)
+    .bind(req.amount)
+    .bind(&req.merchant)
+    .bind(&req.category)
+    .bind(&req.account_id)
+    .bind(&req.source)
+    .bind(req.reimbursable)
+    .bind(req.ndsh)
+    .bind(items_json)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
 
-    let new_delta = if req.tx_type == "income" {
-        req.amount
-    } else {
-        -req.amount
-    };
-    conn.execute(
-        "UPDATE accounts SET balance = balance + ?1 WHERE id = ?2",
-        params![new_delta, req.account_id],
-    )?;
+    sqlx::query("UPDATE accounts SET balance = balance + $1 WHERE id = $2")
+        .bind(signed_delta(&req.tx_type, req.amount))
+        .bind(&req.account_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(true)
 }
 
@@ -784,8 +671,17 @@ fn merchant_matches_keyword(merchant: &str, keyword: &str) -> bool {
     norm == keyword || merchant.to_lowercase().contains(keyword)
 }
 
-pub fn find_similar_transactions(
-    conn: &Connection,
+async fn merchant_rows(pool: &PgPool) -> Result<Vec<(i64, String, String)>> {
+    sqlx::query("SELECT id, merchant, category FROM transactions")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| Ok((r.try_get(0)?, r.try_get(1)?, r.try_get(2)?)))
+        .collect()
+}
+
+pub async fn find_similar_transactions(
+    pool: &PgPool,
     merchant: &str,
     target_category: &str,
     exclude_id: Option<i64>,
@@ -795,24 +691,10 @@ pub fn find_similar_transactions(
         return Ok((keyword, Vec::new(), String::new()));
     }
 
-    let mut stmt = conn.prepare("SELECT id, merchant, category FROM transactions")?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>>>()?;
-
     let mut ids = Vec::new();
     let mut sample = String::new();
-    for (id, m, cat) in rows {
-        if Some(id) == exclude_id {
-            continue;
-        }
-        if cat == target_category {
+    for (id, m, cat) in merchant_rows(pool).await? {
+        if Some(id) == exclude_id || cat == target_category {
             continue;
         }
         if merchant_matches_keyword(&m, &keyword) {
@@ -825,8 +707,8 @@ pub fn find_similar_transactions(
     Ok((keyword, ids, sample))
 }
 
-pub fn merge_similar_transactions_category(
-    conn: &Connection,
+pub async fn merge_similar_transactions_category(
+    pool: &PgPool,
     merchant: &str,
     target_category: &str,
     tx_type: &str,
@@ -836,77 +718,74 @@ pub fn merge_similar_transactions_category(
         return Ok((keyword, 0));
     }
 
-    let mut stmt = conn.prepare("SELECT id, merchant, category FROM transactions")?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>>>()?;
+    let ids: Vec<i64> = merchant_rows(pool)
+        .await?
+        .into_iter()
+        .filter(|(_, m, cat)| cat != target_category && merchant_matches_keyword(m, &keyword))
+        .map(|(id, _, _)| id)
+        .collect();
 
-    let mut updated = 0usize;
-    for (id, m, cat) in rows {
-        if cat != target_category && merchant_matches_keyword(&m, &keyword) {
-            conn.execute(
-                "UPDATE transactions SET category = ?1 WHERE id = ?2",
-                params![target_category, id],
-            )?;
-            updated += 1;
-        }
+    let mut tx = pool.begin().await?;
+    if !ids.is_empty() {
+        sqlx::query("UPDATE transactions SET category = $1 WHERE id = ANY($2)")
+            .bind(target_category)
+            .bind(&ids)
+            .execute(&mut *tx)
+            .await?;
     }
-
-    conn.execute(
-        "INSERT INTO merchant_rules (keyword, category_name, tx_type)
-         VALUES (?1, ?2, ?3)
-         ON CONFLICT(keyword) DO UPDATE SET category_name = excluded.category_name, tx_type = excluded.tx_type",
-        params![keyword, target_category, tx_type],
-    )?;
-
-    Ok((keyword, updated))
-}
-
-pub fn lookup_merchant_rule(conn: &Connection, merchant: &str) -> Option<(String, String)> {
-    let mut stmt = conn
-        .prepare("SELECT keyword, category_name, tx_type FROM merchant_rules")
-        .ok()?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-            ))
-        })
-        .ok()?;
-    for row in rows.flatten() {
-        let (kw, cat_name, tx_type) = row;
-        if merchant_matches_keyword(merchant, &kw) {
-            return Some((cat_name, tx_type));
-        }
-    }
-    None
-}
-
-pub fn get_qpay_merge(conn: &Connection) -> bool {
-    conn.query_row(
-        "SELECT value FROM app_settings WHERE key = 'qpay_merge'",
-        [],
-        |r| r.get::<_, String>(0),
+    sqlx::query(
+        "INSERT INTO merchant_rules (keyword, category_name, tx_type) VALUES ($1, $2, $3)
+         ON CONFLICT (keyword) DO UPDATE SET category_name = EXCLUDED.category_name, tx_type = EXCLUDED.tx_type",
     )
-    .map(|v| v == "1" || v == "true")
-    .unwrap_or(false)
+    .bind(&keyword)
+    .bind(target_category)
+    .bind(tx_type)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok((keyword, ids.len()))
 }
 
-pub fn set_qpay_merge(conn: &Connection, merge: bool) -> Result<()> {
-    let val = if merge { "1" } else { "0" };
-    conn.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('qpay_merge', ?1)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![val],
-    )?;
+/// All learned merchant → category rules, loaded once per request.
+pub async fn list_merchant_rules(pool: &PgPool) -> Result<Vec<(String, String, String)>> {
+    sqlx::query("SELECT keyword, category_name, tx_type FROM merchant_rules")
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|r| Ok((r.try_get(0)?, r.try_get(1)?, r.try_get(2)?)))
+        .collect()
+}
+
+pub fn lookup_merchant_rule(
+    rules: &[(String, String, String)],
+    merchant: &str,
+) -> Option<(String, String)> {
+    rules
+        .iter()
+        .find(|(kw, _, _)| merchant_matches_keyword(merchant, kw))
+        .map(|(_, cat, t)| (cat.clone(), t.clone()))
+}
+
+pub async fn get_qpay_merge(pool: &PgPool) -> bool {
+    sqlx::query("SELECT value FROM app_settings WHERE key = 'qpay_merge'")
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|r| r.try_get::<String, _>(0).ok())
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(false)
+}
+
+pub async fn set_qpay_merge(pool: &PgPool, merge: bool) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO app_settings (key, value) VALUES ('qpay_merge', $1)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+    )
+    .bind(if merge { "1" } else { "0" })
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -998,8 +877,8 @@ pub fn normalize_product_name(name: &str) -> String {
         .join(" ")
 }
 
-pub fn record_catalog_items(
-    conn: &Connection,
+pub async fn record_catalog_items(
+    conn: &mut PgConnection,
     store_name: &str,
     purchased_at: &str,
     items: &[ReceiptLineItem],
@@ -1015,51 +894,51 @@ pub fn record_catalog_items(
         if name.is_empty() || it.price <= 0 {
             continue;
         }
-        let norm = normalize_product_name(name);
-        conn.execute(
+        sqlx::query(
             "INSERT INTO product_catalog (item_name, normalized_name, category, store_name, price, qty, purchased_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                name,
-                norm,
-                it.category,
-                store,
-                it.price,
-                it.qty.max(1),
-                purchased_at
-            ],
-        )?;
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(name)
+        .bind(normalize_product_name(name))
+        .bind(&it.category)
+        .bind(store)
+        .bind(it.price)
+        .bind(it.qty.max(1))
+        .bind(purchased_at)
+        .execute(&mut *conn)
+        .await?;
         inserted += 1;
     }
     Ok(inserted)
 }
 
-pub fn query_product_catalog(
-    conn: &Connection,
+pub async fn query_product_catalog(
+    pool: &PgPool,
     q: &str,
     store_filter: &str,
 ) -> Result<(Vec<ProductCatalogEntry>, Vec<ProductSummary>)> {
-    let mut stmt = conn.prepare(
-        "SELECT id, item_name, normalized_name, category, store_name, price, qty, purchased_at
-         FROM product_catalog ORDER BY purchased_at DESC, id DESC",
-    )?;
     let q_low = q.trim().to_lowercase();
     let store_low = store_filter.trim().to_lowercase();
-
-    let all_rows = stmt
-        .query_map([], |r| {
-            Ok(ProductCatalogEntry {
-                id: r.get(0)?,
-                item_name: r.get(1)?,
-                normalized_name: r.get(2)?,
-                category: r.get(3)?,
-                store_name: r.get(4)?,
-                price: r.get(5)?,
-                qty: r.get(6)?,
-                purchased_at: r.get(7)?,
-            })
-        })?
-        .collect::<Result<Vec<_>>>()?;
+    let all_rows = sqlx::query(
+        "SELECT id, item_name, normalized_name, category, store_name, price, qty, purchased_at
+         FROM product_catalog ORDER BY purchased_at DESC, id DESC",
+    )
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|r| {
+        Ok(ProductCatalogEntry {
+            id: r.try_get("id")?,
+            item_name: r.try_get("item_name")?,
+            normalized_name: r.try_get("normalized_name")?,
+            category: r.try_get("category")?,
+            store_name: r.try_get("store_name")?,
+            price: r.try_get("price")?,
+            qty: r.try_get("qty")?,
+            purchased_at: r.try_get("purchased_at")?,
+        })
+    })
+    .collect::<Result<Vec<_>>>()?;
 
     let filtered: Vec<ProductCatalogEntry> = all_rows
         .into_iter()
@@ -1112,8 +991,8 @@ pub fn query_product_catalog(
     Ok((filtered, summaries))
 }
 
-pub fn analyze_insights(conn: &Connection, today_ymd: &str) -> Result<InsightsResponse> {
-    let state = get_full_state(conn)?;
+pub async fn analyze_insights(pool: &PgPool, today_ymd: &str) -> Result<InsightsResponse> {
+    let state = get_full_state(pool).await?;
     let mut alerts: Vec<InsightAlert> = Vec::new();
 
     // Determine target month (either today's YYYY-MM or latest transaction's YYYY-MM)

@@ -1,0 +1,11 @@
+/target
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+.vercel
+ocr-service/.venv/
+ocr-service/models/*.onnx
+__pycache__/
+.DS_Store

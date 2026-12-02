@@ -1,14 +1,39 @@
 [package]
 name = "ezbookkeeping-rust"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Rust (Axum + SQLite) front-door and Family Finance / OCR backend for ezbookkeeping"
+description = "Rust (Axum + Postgres) backend for the ezbookkeeping family finance UI"
+default-run = "ezbookkeeping-rust"
+
+[lib]
+name = "ezb"
+path = "src/lib.rs"
+
+# Local / container server: serves the UI from ./public and the API on BIND_ADDR
+[[bin]]
+name = "ezbookkeeping-rust"
+path = "src/main.rs"
+
+# Vercel function: every /api/* request is rewritten here (see vercel.json)
+[[bin]]
+name = "axum"
+path = "api/axum.rs"
 
 [dependencies]
-axum = { version = "0.7", features = ["multipart"] }
+axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["full"] }
+tower = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate"] }
 tower-http = { version = "0.6", features = ["fs", "cors"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "multipart"] }
+vercel_runtime = { version = "2.4", features = ["axum"] }
+argon2 = "0.5"
+jsonwebtoken = "9"
+rand = "0.8"
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+opt-level = 3
