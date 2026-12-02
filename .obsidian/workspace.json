@@ -246,6 +246,12 @@
   },
   "active": "9eae43e531f914ea",
   "lastOpenFiles": [
+    "ezbookkeeping/docs/redesign/variations.html",
+    "ezbookkeeping/docs/redesign/before.png",
+    "ezbookkeeping/docs/redesign/c.png",
+    "ezbookkeeping/docs/redesign/b.png",
+    "ezbookkeeping/docs/redesign/a.png",
+    "ezbookkeeping/docs/redesign/variations.png",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/index.d.css.ts",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-vietnamese-wght-normal.woff2",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-vietnamese-wght-italic.woff2",
@@ -256,7 +262,6 @@
     "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-latin-wght-italic.woff2",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-latin-standard-normal.woff2",
-    "ezbookkeeping/node_modules/@fontsource-variable/inter/files/inter-latin-standard-italic.woff2",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/README.md",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/CHANGELOG.md",
     "ezbookkeeping/docs/redesign/before-transactions-light.jpg",
@@ -287,11 +292,6 @@
     "ezbookkeeping/dist/img/marker-icon-hN30_KVU.png",
     "ezbookkeeping/dist/img/layers-BWBAp2CZ.png",
     "ezbookkeeping/dist/img/layers-2x-Bpkbi35X.png",
-    "ezbookkeeping/dist/fonts/la-solid-900-dtlPMWb8.svg",
-    "ezbookkeeping/dist/fonts/la-brands-400-wsUI3UJ9.svg",
-    "ezbookkeeping/dist/fonts/la-regular-400-BmVb34ql.svg",
-    "ezbookkeeping-rust/public/fonts/la-solid-900-dtlPMWb8.svg",
-    "ezbookkeeping-rust/public/fonts/la-regular-400-BmVb34ql.svg",
     "Untitled.canvas"
   ]
 }
