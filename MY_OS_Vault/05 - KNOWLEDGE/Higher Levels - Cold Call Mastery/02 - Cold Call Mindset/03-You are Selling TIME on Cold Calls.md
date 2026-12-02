@@ -1,9 +1,9 @@
 ---
 type: knowledge
 created: 2026-12-02
-source: "Higher Levels - Cold Call Mastery"
-module: "02 - Cold Call Mindset"
-status: pending
+source: Higher Levels - Cold Call Mastery
+module: 02 - Cold Call Mindset
+status: тэмдэглэлтэй
 tags:
   - type/knowledge
   - topic/sales
