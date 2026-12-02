@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod db;
+pub mod llm;
 pub mod models;
 
 use auth::CurrentUser;
@@ -25,6 +26,7 @@ pub struct AppState {
     pub db: PgPool,
     pub jwt_secret: String,
     pub ocr_url: String,
+    pub openai: Option<llm::OpenAi>,
     pub client: reqwest::Client,
 }
 
@@ -65,6 +67,7 @@ pub async fn init_state(cfg: &Config) -> Result<AppState, String> {
         db,
         jwt_secret: cfg.jwt_secret.clone(),
         ocr_url: cfg.ocr_url.trim_end_matches('/').to_string(),
+        openai: llm::OpenAi::from_env(),
         client: reqwest::Client::new(),
     })
 }
@@ -1205,23 +1208,16 @@ async fn v1_recognize_receipt_image(
             .into_response();
     }
 
-    let part = reqwest::multipart::Part::bytes(file_bytes).file_name(file_name);
-    let form = reqwest::multipart::Form::new().part("file", part);
-
-    match state
-        .client
-        .post(format!("{}/parse", state.ocr_url))
-        .multipart(form)
-        .send()
-        .await
-    {
-        Ok(resp) if resp.status().is_success() => {
-            let parsed: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    let cats = db::list_categories(&state.db).await.unwrap_or_default();
+    match llm::parse_receipt(&state, &file_name, file_bytes, &cats).await {
+        Ok(parsed) => {
             let total = parsed["total"].as_i64().unwrap_or(0);
             let merchant = parsed["merchant"].as_str().unwrap_or("Баримт");
             let source = parsed["source"].as_str().unwrap_or("OCR");
-            let lower = merchant.to_lowercase();
-            let cat_id = detect_category_id_from_text(&lower, false);
+            let cat_id = match parsed["category"].as_str() {
+                Some(name) => db::category_id_by_name(&cats, name, "expense"),
+                None => detect_category_id_from_text(&merchant.to_lowercase(), false).to_string(),
+            };
 
             let items_summary = parsed["items"]
                 .as_array()
@@ -1266,12 +1262,9 @@ async fn v1_recognize_receipt_image(
             }))
             .into_response()
         }
-        _ => (
+        Err(msg) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({
-                "success": false,
-                "errorMessage": "OCR сервис (port 8001) ажиллахгүй байна"
-            })),
+            Json(json!({ "success": false, "errorMessage": msg })),
         )
             .into_response(),
     }
@@ -1325,21 +1318,11 @@ async fn v1_parse_import(
             .into_response();
     }
 
-    let part = reqwest::multipart::Part::bytes(file_bytes).file_name(file_name);
-    let form = reqwest::multipart::Form::new().part("file", part);
-
-    match state
-        .client
-        .post(format!("{}/parse_statement", state.ocr_url))
-        .multipart(form)
-        .send()
-        .await
-    {
-        Ok(resp) if resp.status().is_success() => {
-            let parsed: Value = resp.json().await.unwrap_or_else(|_| json!({}));
+    let cats = db::list_categories(&state.db).await.unwrap_or_default();
+    match llm::parse_statement(&state, &file_name, file_bytes, &cats).await {
+        Ok(parsed) => {
             let items_arr = parsed["items"].as_array().cloned().unwrap_or_default();
             let rules = db::list_merchant_rules(&state.db).await.unwrap_or_default();
-            let cats = db::list_categories(&state.db).await.unwrap_or_default();
             let fallback_account = default_account_id(&state.db).await;
             let mapped = items_arr
                 .into_iter()
@@ -1349,8 +1332,11 @@ async fn v1_parse_import(
                     let date = it["date"].as_str().unwrap_or("2026-12-01");
                     let time_str = it["time"].as_str().unwrap_or("12:00");
                     let unix_ts = parse_ymd_hm_to_unix(date, time_str);
-                    let mut cat_id = it["category_id"].as_str().unwrap_or("201").to_string();
                     let mut cat_name = it["category_name"].as_str().unwrap_or("Хүнс").to_string();
+                    let mut cat_id = match it["category_id"].as_str() {
+                        Some(id) if !id.is_empty() => id.to_string(),
+                        _ => db::category_id_by_name(&cats, &cat_name, tx_type_str),
+                    };
                     let acc_id = it["account_id"]
                         .as_str()
                         .filter(|s| !s.is_empty())
@@ -1398,12 +1384,9 @@ async fn v1_parse_import(
             }))
             .into_response()
         }
-        _ => (
+        Err(msg) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({
-                "success": false,
-                "errorMessage": "PDF задлагч сервис (port 8001) ажиллахгүй байна"
-            })),
+            Json(json!({ "success": false, "errorMessage": msg })),
         )
             .into_response(),
     }
@@ -1744,29 +1727,10 @@ async fn ocr_parse_handler(
         return (StatusCode::BAD_REQUEST, "No image file provided").into_response();
     }
 
-    let part = reqwest::multipart::Part::bytes(file_bytes).file_name(file_name);
-    let form = reqwest::multipart::Form::new().part("file", part);
-
-    match state
-        .client
-        .post(format!("{}/parse", state.ocr_url))
-        .multipart(form)
-        .send()
-        .await
-    {
-        Ok(resp) => {
-            let status = resp.status();
-            let text = resp.text().await.unwrap_or_default();
-            (status, [(header::CONTENT_TYPE, "application/json")], text).into_response()
-        }
-        Err(_) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(json!({
-                "error": "RapidOCR service is not running on port 8001",
-                "hint": "Start ocr-service with: uvicorn main:app --host 127.0.0.1 --port 8001"
-            })),
-        )
-            .into_response(),
+    let cats = db::list_categories(&state.db).await.unwrap_or_default();
+    match llm::parse_receipt(&state, &file_name, file_bytes, &cats).await {
+        Ok(parsed) => Json(parsed).into_response(),
+        Err(msg) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": msg }))).into_response(),
     }
 }
 

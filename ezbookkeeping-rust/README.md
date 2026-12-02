@@ -46,7 +46,8 @@ Users can also change their own password in Settings → Profile.
 3. Set environment variables (Production and Preview):
    - `DATABASE_URL` — the pooled Neon URL with `?sslmode=require`
    - `JWT_SECRET` — `openssl rand -base64 48`
-   - `OCR_SERVICE_URL` — optional, only if the OCR service is hosted somewhere
+   - `OPENAI_API_KEY` — enables receipt and bank-statement recognition (optional)
+   - `OPENAI_MODEL` — defaults to `gpt-6-luna`
 4. Deploy. The first request applies migrations.
 
 The Rust runtime on Vercel is in beta. Routing is in `vercel.json`: `/api/*` and `/server_settings.js` go to the
@@ -59,7 +60,16 @@ cd ../ezbookkeeping && npm run build
 rsync -a --delete dist/ ../ezbookkeeping-rust/public/
 ```
 
-## OCR
+## Receipt and statement recognition
 
-`ocr-service/` (Python, RapidOCR) is optional and is not deployed to Vercel. Locally, `./start.sh` starts it together
-with the server; receipt and PDF statement parsing return an error when `OCR_SERVICE_URL` is empty or unreachable.
+With `OPENAI_API_KEY` set, receipt photos (JPEG/PNG/WebP) and bank statements (PDF or screenshots) are read by the
+OpenAI Responses API with a strict JSON schema; the model also picks a category from your own category list.
+The default model is `gpt-6-luna`, the cheapest current OpenAI model with image and PDF input — roughly a few
+tenths of a cent per receipt. Use `OPENAI_MODEL` to switch (for example `gpt-5.6-luna`) and
+`OPENAI_REASONING_EFFORT` (`none`/`low`/`medium`) to trade cost for accuracy.
+
+Without a key, the backend forwards files to `ocr-service/` (Python, RapidOCR) at `OCR_SERVICE_URL`; that service
+is local-only and is not deployed to Vercel. `./start.sh` starts it together with the server.
+
+Vercel limits request bodies to 4.5 MB, so very large photos or PDFs need to be resized or split first.
+HEIC photos from iPhone are not accepted by the OpenAI API; export them as JPEG.
