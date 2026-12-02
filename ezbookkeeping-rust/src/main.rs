@@ -461,11 +461,13 @@ async fn v1_transactions_list(
     let (min_bound, max_bound) = if q.year > 0 && q.month > 0 {
         month_unix_bounds(q.year, q.month)
     } else {
-        let lo = q.min_time.max(q.start_time);
+        // The web UI sends millisecond timestamps; stored transactions use seconds.
+        let to_secs = |v: i64| if v > 100_000_000_000 { v / 1000 } else { v };
+        let lo = to_secs(q.min_time).max(to_secs(q.start_time));
         let hi = if q.max_time > 0 {
-            q.max_time
+            to_secs(q.max_time)
         } else {
-            q.end_time
+            to_secs(q.end_time)
         };
         (lo, hi)
     };
