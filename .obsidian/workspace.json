@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "2026-12-02"
+              "title": "2026-12-03"
             }
           }
         ]
@@ -221,11 +221,11 @@
             }
           }
         ],
-        "currentTab": 7
+        "currentTab": 8
       }
     ],
     "direction": "horizontal",
-    "width": 447.9000244140625
+    "width": 447.4296875
   },
   "left-ribbon": {
     "hiddenItems": {
@@ -244,8 +244,10 @@
       "obsidian-git:Open Git source control": false
     }
   },
-  "active": "9eae43e531f914ea",
+  "active": "a340ac497e2d7b86",
   "lastOpenFiles": [
+    "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/02-Creating Contact Lists That WIll Maximize Your Efficiency.md",
     "Untitled.md",
@@ -284,14 +286,12 @@
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/01 - Getting Started & Course Overview/04-Watch This First (OPTIONAL).md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/01 - Getting Started & Course Overview/03-The Cold Call Mastery Workbook.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/00 - Cold Call Mastery (Course Dashboard).md",
-    "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
     "ezbookkeeping/docs/redesign/before.png",
     "ezbookkeeping/docs/redesign/c.png",
     "ezbookkeeping/docs/redesign/b.png",
     "ezbookkeeping/docs/redesign/a.png",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/README.md",
     "ezbookkeeping/node_modules/@fontsource-variable/inter/CHANGELOG.md",
-    "ezbookkeeping/node_modules/vite-plugin-checker/dist/checkers/vueTsc/typescript-vue-tsc/SECURITY.md",
     "Untitled.canvas"
   ]
 }
