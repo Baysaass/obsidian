@@ -11,14 +11,13 @@
             "id": "9eae43e531f914ea",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "bases",
               "state": {
-                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
-                "mode": "source",
-                "source": false
+                "file": "Untitled.base",
+                "viewName": "View"
               },
-              "icon": "lucide-file",
-              "title": "2026-12-03"
+              "icon": "lucide-table",
+              "title": "Untitled"
             }
           }
         ]
@@ -246,6 +245,8 @@
   },
   "active": "9eae43e531f914ea",
   "lastOpenFiles": [
+    "Шаардлага баримт бичгүүд/SCRUM-352 Шаардлага.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-04.md",
     "ezbookkeeping/public/touchicon.png",
     "ezbookkeeping/docs/redesign/before-home-light.jpg",
@@ -254,10 +255,8 @@
     "ezbookkeeping/dist/favicon.png",
     "ezbookkeeping/dist/fonts/la-brands-400-wsUI3UJ9.svg",
     "ezbookkeeping/dist/fonts/la-regular-400-BmVb34ql.svg",
-    "Шаардлага баримт бичгүүд/SCRUM-352 Шаардлага.md",
     "Шаардлага баримт бичгүүд",
     "Untitled.base",
-    "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
     "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/02-Creating Contact Lists That WIll Maximize Your Efficiency.md",
