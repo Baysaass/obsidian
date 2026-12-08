@@ -8,6 +8,13 @@
   "table-editor-obsidian",
   "notebook-navigator",
   "chatgpt-md",
+<<<<<<< HEAD
   "obsidian-git",
   "copilot"
+=======
+  "copilot",
+  "obsidian-git",
+  "better-word-count",
+  "cmenu-plugin"
+>>>>>>> origin/main
 ]

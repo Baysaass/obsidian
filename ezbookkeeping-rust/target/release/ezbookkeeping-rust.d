@@ -1,0 +1,1 @@
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/release/ezbookkeeping-rust: /Users/baysaass/obsidian/ezbookkeeping-rust/src/db.rs /Users/baysaass/obsidian/ezbookkeeping-rust/src/main.rs /Users/baysaass/obsidian/ezbookkeeping-rust/src/models.rs

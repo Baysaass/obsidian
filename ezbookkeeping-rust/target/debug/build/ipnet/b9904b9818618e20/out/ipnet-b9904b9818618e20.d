@@ -1,0 +1,11 @@
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/ipnet/b9904b9818618e20/out/ipnet-b9904b9818618e20.d: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipext.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipnet.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/mask.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/parser.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/ipnet/b9904b9818618e20/out/libipnet-b9904b9818618e20.rlib: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipext.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipnet.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/mask.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/parser.rs
+
+/Users/baysaass/obsidian/ezbookkeeping-rust/target/debug/build/ipnet/b9904b9818618e20/out/libipnet-b9904b9818618e20.rmeta: /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/lib.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipext.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipnet.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/mask.rs /Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/parser.rs
+
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/lib.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipext.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/ipnet.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/mask.rs:
+/Users/baysaass/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ipnet-2.12.3/src/parser.rs:

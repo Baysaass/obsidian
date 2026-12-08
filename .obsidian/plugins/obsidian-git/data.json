@@ -28,7 +28,11 @@
   "gitServerPasswordSecret": "",
   "refreshSourceControl": true,
   "basePath": "",
+<<<<<<< HEAD
   "differentIntervalCommitAndPush": true,
+=======
+  "differentIntervalCommitAndPush": false,
+>>>>>>> origin/main
   "changedFilesInStatusBar": false,
   "limitToVault": false,
   "showedMobileNotice": false,
@@ -69,9 +73,13 @@
       "b": 255
     },
     "textColorCss": "var(--text-muted)",
+<<<<<<< HEAD
     "ignoreWhitespace": false,
     "lastShownAuthorDisplay": "initials",
     "lastShownDateTimeFormatOptions": "date"
+=======
+    "ignoreWhitespace": false
+>>>>>>> origin/main
   },
   "listChangedFilesInStatusBar": true,
   "customMessage": "vault backup: {{date}}"

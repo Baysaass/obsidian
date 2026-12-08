@@ -1,0 +1,11 @@
+{
+  "editor:toggle-highlight-yellow": [
+    {
+      "modifiers": [
+        "Mod"
+      ],
+      "key": "1"
+    }
+  ],
+  "workspace:goto-tab-1": []
+}

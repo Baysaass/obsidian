@@ -10,8 +10,8 @@ start_da:
 > 📅 **Daily Journal (Өдөр бүрийн тэмдэглэлүүд):** [[07 - JOURNAL/2026-11-30|Маргаашийн тэмдэглэл (2026-11-30)]] · [[07 - JOURNAL/Daily Note|Daily Template]] · [[07 - JOURNAL/|07 - JOURNAL хавтас (122 өдөр бэлэн үүссэн)]]
 
 ## Өнөөдрийн 3 чухал ажил
-- [ ] Sanaa agency graphic design, хэвлэлийн эх бэлтгэнэ, logo brandbook хийнэ гэж тус бүр дээр poster хийх 
-- [ ] beautytech story хийж schedule хийх 
+- [x] Sanaa agency graphic design, хэвлэлийн эх бэлтгэнэ, logo brandbook хийнэ гэж тус бүр дээр poster хийх ✅ 2026-11-30
+- [ ] beautytech story хийж schedule хийх
 - [ ] 
 
 ## Энэ долоо хоног

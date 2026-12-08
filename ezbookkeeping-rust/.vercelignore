@@ -1,0 +1,5 @@
+target/**
+ocr-service/**
+*.db
+.env
+start.sh
