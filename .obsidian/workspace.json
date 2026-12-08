@@ -11,13 +11,14 @@
             "id": "56afcbb79bb5ef8c",
             "type": "leaf",
             "state": {
-              "type": "bases",
+              "type": "split-diff-view",
               "state": {
-                "file": "Untitled.base",
-                "viewName": "View"
+                "aFile": ".obsidian/workspace.json",
+                "bFile": ".obsidian/workspace.json",
+                "aRef": ""
               },
-              "icon": "lucide-table",
-              "title": "Untitled"
+              "icon": "diff",
+              "title": "Diff: workspace.json  (Working Tree)"
             }
           }
         ]
@@ -170,7 +171,6 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "Untitled.base",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -188,9 +188,19 @@
               "icon": "calendar-with-checkmark",
               "title": "Calendar"
             }
+          },
+          {
+            "id": "1dc2050cd09732c3",
+            "type": "leaf",
+            "state": {
+              "type": "git-view",
+              "state": {},
+              "icon": "git-pull-request",
+              "title": "Source Control"
+            }
           }
         ],
-        "currentTab": 4
+        "currentTab": 6
       }
     ],
     "direction": "horizontal",
@@ -208,13 +218,15 @@
       "templater-obsidian:Templater": false,
       "obsidian-kanban:Create new board": false,
       "table-editor-obsidian:Advanced Tables Toolbar": false,
-      "notebook-navigator:Notebook Navigator": false
+      "notebook-navigator:Notebook Navigator": false,
+      "obsidian-git:Open Git source control": false,
+      "copilot:Open Copilot Chat": false
     }
   },
   "active": "56afcbb79bb5ef8c",
   "lastOpenFiles": [
-    "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
     "Untitled.base",
+    "MY_OS_Vault/07 - JOURNAL/2026-11-30.md",
     "MY_OS_Vault/04 - TASKS/Daily Action Tasks (Өдөр Бүрийн Нарийвчилсан Төлөвлөгөө).md",
     "2026-11-29.md",
     "MY_OS_Vault/08 - REVIEWS/2027 Annual Plan (Ирэх Жилийн Нарийвчилсан Төлөвлөгөө).md",
