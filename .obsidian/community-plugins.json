@@ -1,20 +1,13 @@
 [
-  "obsidian-tasks-plugin",
-  "templater-obsidian",
-  "calendar",
-  "dataview",
-  "obsidian-kanban",
-  "quickadd",
-  "table-editor-obsidian",
-  "notebook-navigator",
-  "chatgpt-md",
-<<<<<<< HEAD
-  "obsidian-git",
-  "copilot"
-=======
-  "copilot",
-  "obsidian-git",
   "better-word-count",
-  "cmenu-plugin"
->>>>>>> origin/main
+  "table-editor-obsidian",
+  "calendar",
+  "cmenu-plugin",
+  "chatgpt-md",
+  "dataview",
+  "obsidian-git",
+  "copilot",
+  "quickadd",
+  "obsidian-kanban",
+  "notebook-navigator"
 ]
