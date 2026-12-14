@@ -4,21 +4,21 @@
     "type": "split",
     "children": [
       {
-        "id": "2a99b29faa48971b",
+        "id": "27262ef2c53d299e",
         "type": "tabs",
         "children": [
           {
-            "id": "56afcbb79bb5ef8c",
+            "id": "9eae43e531f914ea",
             "type": "leaf",
             "state": {
-              "type": "split-diff-view",
+              "type": "markdown",
               "state": {
-                "aFile": ".obsidian/workspace.json",
-                "bFile": ".obsidian/workspace.json",
-                "aRef": ""
+                "file": "MY_OS_Vault/03 - PROJECTS/BeautyTech/BeautyTech ERP.md",
+                "mode": "source",
+                "source": false
               },
-              "icon": "diff",
-              "title": "Diff: workspace.json  (Working Tree)"
+              "icon": "lucide-file",
+              "title": "BeautyTech ERP"
             }
           }
         ]
@@ -55,7 +55,7 @@
             "state": {
               "type": "search",
               "state": {
-                "query": "family master plan",
+                "query": "cold",
                 "matchingCase": false,
                 "explainSearch": false,
                 "collapseAll": false,
@@ -109,7 +109,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "MY_OS_Vault/02 - AREAS/01 - Career/Practical Даатгал.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -128,7 +128,7 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "MY_OS_Vault/02 - AREAS/01 - Career/Practical Даатгал.md",
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
               },
@@ -171,6 +171,7 @@
             "state": {
               "type": "outline",
               "state": {
+                "file": "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -180,7 +181,7 @@
             }
           },
           {
-            "id": "352650ec0c6b60cc",
+            "id": "f506465418082c8d",
             "type": "leaf",
             "state": {
               "type": "calendar",
@@ -190,7 +191,27 @@
             }
           },
           {
-            "id": "1dc2050cd09732c3",
+            "id": "3206456b2dadd407",
+            "type": "leaf",
+            "state": {
+              "type": "copilot-agent-chat-view",
+              "state": {},
+              "icon": "copilot-agent",
+              "title": "Copilot Chat"
+            }
+          },
+          {
+            "id": "e18cd9aafee6e157",
+            "type": "leaf",
+            "state": {
+              "type": "advanced-tables-toolbar",
+              "state": {},
+              "icon": "spreadsheet",
+              "title": "Advanced Tables"
+            }
+          },
+          {
+            "id": "a340ac497e2d7b86",
             "type": "leaf",
             "state": {
               "type": "git-view",
@@ -200,11 +221,11 @@
             }
           }
         ],
-        "currentTab": 6
+        "currentTab": 8
       }
     ],
     "direction": "horizontal",
-    "width": 447.9000244140625
+    "width": 447.4296875
   },
   "left-ribbon": {
     "hiddenItems": {
@@ -219,58 +240,58 @@
       "obsidian-kanban:Create new board": false,
       "table-editor-obsidian:Advanced Tables Toolbar": false,
       "notebook-navigator:Notebook Navigator": false,
-      "obsidian-git:Open Git source control": false,
-      "copilot:Open Copilot Chat": false
+      "copilot:Open Copilot Chat": false,
+      "obsidian-git:Open Git source control": false
     }
   },
   "active": "c2584c5bde7220ef",
   "lastOpenFiles": [
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.1l38khb.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.1houzhy.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.1eaxsfk.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.19xfcce.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.17cq60e.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.15s6d99.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.0ve7i79.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.0n5qgw4.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.0gpsvgo.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.0exdjbx.rcgu.o",
-    "ezbookkeeping-rust/target/debug/build/ezbookkeeping-rust/115296b2b1f81d72/out/ezbookkeeping_rust-115296b2b1f81d72.do74pammc48nij0vpfokpcrtq.0bwg1j4.rcgu.o",
-    "ezbookkeeping-rust/public/touchicon.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_portrait.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_8__iPhone_7__iPhone_6s__iPhone_6__4.7__iPhone_SE_landscape.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_portrait.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_8_Plus__iPhone_7_Plus__iPhone_6s_Plus__iPhone_6_Plus_landscape.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_17_Pro__iPhone_17__iPhone_16_Pro_portrait.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_17_Pro__iPhone_17__iPhone_16_Pro_landscape.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_17_Pro_Max__iPhone_16_Pro_Max_portrait.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_17_Pro_Max__iPhone_16_Pro_Max_landscape.png",
-    "ezbookkeeping-rust/public/img/splash_screens/iPhone_17_Air__iPhone_16_Plus__iPhone_15_Pro_Max__iPhone_15_Plus__iPhone_14_Pro_Max_portrait.png",
-    "ezbookkeeping-rust/README.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/10 - Cold Calling for Interviews & Role Plays/03-Interview Role Play (Connor & Eric).md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/10 - Cold Calling for Interviews & Role Plays/02-Mock Cold Calls & Cold Call Role Plays.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/10 - Cold Calling for Interviews & Role Plays/01-Cold Calling For Interviews vs. The Actual Job.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/09 - Putting It All Together & Final Thoughts/03-Final Thoughts.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/09 - Putting It All Together & Final Thoughts/02-What It Takes To Make 100+ Dials A Day.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/09 - Putting It All Together & Final Thoughts/01-Putting It All Together - The Value Statement Framework.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/08 - Show Rates, Gatekeepers & Voicemails/03-Thoughts On Voicemails.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/08 - Show Rates, Gatekeepers & Voicemails/02-How to Handle Gatekeepers.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/08 - Show Rates, Gatekeepers & Voicemails/01-Maximizing Meeting Show Rates.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/07 - Objection Handling/05-Exercise- Identify And Prepare For Top Objections.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/07 - Objection Handling/04-Targeted Questions To Build Credibility.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/07 - Objection Handling/03-2-Step Objection Handling Technique.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/07 - Objection Handling/02-Tier 1 vs. Tier 2 Objections.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/07 - Objection Handling/01-Section Overview.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/06-Exercise- Create Value Statements For Your Top 5 ICPs.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/05-Effective Variations Of This Framework.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/04-How To Create An Effective Cold Call Script (Role Play Examples).md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/03-How To Open A Cold Call Effectively.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/02-What Is The Value Statement Framework.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/06 - Value Statement Framework & Opening Calls/01-Section Overview (1).md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/04-Exercise Identify Your Top 5 ICPs.md",
-    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/03-Live Example Segmenting Leads With Apollo.io.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-14.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-13.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-12.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-11.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-15.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-16.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-17.md",
+    "Untitled.base",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-19.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-21.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-04.md",
+    "MY_OS_Vault/05 - KNOWLEDGE/Branding & Design.md",
+    "MY_OS_Vault/03 - PROJECTS/Practical/Practical Work Hub.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-03.md",
+    "MY_OS_Vault/04 - TASKS/Tasks Dashboard.md",
+    "Шаардлага баримт бичгүүд/SCRUM-352 Шаардлага.md",
+    "ezbookkeeping/public/touchicon.png",
+    "ezbookkeeping/docs/redesign/before-home-light.jpg",
+    "ezbookkeeping/docs/redesign/b.png",
+    "ezbookkeeping/dist/touchicon.png",
+    "ezbookkeeping/dist/favicon.png",
+    "ezbookkeeping/dist/fonts/la-brands-400-wsUI3UJ9.svg",
+    "ezbookkeeping/dist/fonts/la-regular-400-BmVb34ql.svg",
+    "Шаардлага баримт бичгүүд",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-02.md",
+    "MY_OS_Vault/07 - JOURNAL/2026-12-01.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/02-Creating Contact Lists That WIll Maximize Your Efficiency.md",
+    "07 - JOURNAL.md",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/05 - Coiling The Spring & Prospecting Lists/01-Coiling The Spring - What It Means And Its Importance.md",
     "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/04 - Tracking Results & Moneyball Metrics/03-Exercise Track Your Outcomes And Measure Your Inputs.md",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/04 - Tracking Results & Moneyball Metrics/02-How To Track Your Progess.md",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/04 - Tracking Results & Moneyball Metrics/02-Cold Call Tracker.md",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/work-products.bin",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/query-cache.bin",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/f5fqcz7hol3kinxrixsi9dbxu.o",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/f382bi9hgkexr8b4sf8u3akrc.o",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/f33rg2crnvjh0ee2kxixh7t5l.o",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/ehihz1rphrvstuluh1vqnt10k.o",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/f2is220f95cam8z2fh2k21cjy.o",
+    "ezbookkeeping-rust/target/debug/incremental/ezbookkeeping_rust-1k0kvjj2c1i9q/s-hop63ti9zz-1smyvyt-1cwmjsp2i1k9yyov8moa5hz77/eqrupl5m5trka0thro0bmdpd5.o",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/04 - Tracking Results & Moneyball Metrics/01-Moneyball Metrics (3 Key Inputs).md",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/03 - Tonality & Language/03-Striking The Right Balance Concise, Measured, Natural.md",
+    "ezbookkeeping/dist/img/marker-icon-hN30_KVU.png",
+    "ezbookkeeping/dist/img/layers-BWBAp2CZ.png",
+    "ezbookkeeping/dist/img/layers-2x-Bpkbi35X.png",
+    "MY_OS_Vault/05 - KNOWLEDGE/Higher Levels - Cold Call Mastery/03 - Tonality & Language/02-Downward Inflecting Tonality.md",
     "Untitled.canvas"
   ]
 }
