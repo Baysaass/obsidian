@@ -3,9 +3,9 @@
   "autoCommitMessage": "vault backup: {{date}}",
   "commitMessageScript": "",
   "commitDateFormat": "YYYY-MM-DD HH:mm:ss",
-  "autoSaveInterval": 10,
+  "autoSaveInterval": 90,
   "autoPushInterval": 0,
-  "autoPullInterval": 10,
+  "autoPullInterval": 0,
   "autoPullOnBoot": true,
   "gitTimeout": 120,
   "autoCommitGlobMode": "exclude",
@@ -28,14 +28,10 @@
   "gitServerPasswordSecret": "",
   "refreshSourceControl": true,
   "basePath": "",
-<<<<<<< HEAD
   "differentIntervalCommitAndPush": true,
-=======
-  "differentIntervalCommitAndPush": false,
->>>>>>> origin/main
   "changedFilesInStatusBar": false,
   "limitToVault": false,
-  "showedMobileNotice": false,
+  "showedMobileNotice": true,
   "refreshSourceControlTimer": 7000,
   "showBranchStatusBar": true,
   "conflictResolutionMode": "both",
@@ -73,14 +69,8 @@
       "b": 255
     },
     "textColorCss": "var(--text-muted)",
-<<<<<<< HEAD
     "ignoreWhitespace": false,
     "lastShownAuthorDisplay": "initials",
     "lastShownDateTimeFormatOptions": "date"
-=======
-    "ignoreWhitespace": false
->>>>>>> origin/main
-  },
-  "listChangedFilesInStatusBar": true,
-  "customMessage": "vault backup: {{date}}"
+  }
 }
