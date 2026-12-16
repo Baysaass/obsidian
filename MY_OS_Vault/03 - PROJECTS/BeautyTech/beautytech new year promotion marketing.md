@@ -2,20 +2,20 @@
 
 Dec 14, 2026 · @Practical Digital
 
-Гол худалдан авагч нь салон, байгууллага. Тиймээс борлуулалтыг утас, биечилсэн уулзалтаар хийж, сошиал нь итгэл төрүүлж, хүсэлт цуглуулна. Санал 12-р сарын 18-нд албан ёсоор нээгдэж, 12-р сарын 31-нд хаана. Үндсэн бүтээгдэхүүн авсан салон үйлчлүүлэгчдэдээ, байгууллага ажилтнууддаа өгөх ууттай бэлэг авна.
+	Гол худалдан авагч нь салон, байгууллага. Тиймээс борлуулалтыг утас, биечилсэн уулзалтаар хийж, сошиал нь итгэл төрүүлж, хүсэлт цуглуулна. Санал 12-р сарын 18-нд албан ёсоор нээгдэж, 12-р сарын 31-нд хаана. Үндсэн бүтээгдэхүүн авсан салон үйлчлүүлэгчдэдээ, байгуулqлага ажилтнууддаа өгөх ууттай бэлэг авна.
 
 ## Хугацаа: 12-р сарын 14-нөөс 1-р сарын 10
 
 Хамгийн чухал долоо хоног бол 12/16–12/24. Байгууллага бэлгээ амралтаас өмнө шийдэх тул 12/24-өөс хойш шинэ байгууллага бараг нэмэгдэхгүй гэж тооцов. 12/29 (Мягмар) нийтийн амралтын өдөр.
 
-|   |   |   |   |
-|---|---|---|---|
-|Үе шат|Хэзээ|Зорилго|Гол ажил|
-|1. Бэлтгэл|12/14–12/15 (Да–Мя)|Санал, жагсаалт бэлэн болгох|Багцаа шийдэх, уутаа захиалах, 1 хуудас үнийн санал, reels зураг авалт|
-|2. Эхний залгалт|12/15–12/17 (Мя–Пү)|Уулзалт товлох|Хуучин салоноос эхэлж залгах, 12/16-наас шинэ салон, байгууллага|
-|3. Нээлт, уулзалт|12/18–12/24 (Ба–Пү)|Захиалгын дийлэнхийг хаах|Салон дээр очиж үзүүлэх, байгууллагад санал илгээж дахин залгах, зар|
-|4. Хаалт|12/25–12/31 (Ба–Пү)|Эргэлзэж буйг хаах, хүргэх|Үлдсэн багцын тоо, сүүлчийн хүргэлт, Өвлийн өвгөний айлчлал|
-|5. Дараах үе|1/2–1/10 (Бя–Ня)|Дахин захиалга|Хэрэглээний зөвлөгөө, сэтгэгдэл, өөр салонд санал болгуулах|
+|                   |                     |                              |                                                                        |
+| ----------------- | ------------------- | ---------------------------- | ---------------------------------------------------------------------- |
+| Үе шат            | Хэзээ               | Зорилго                      | Гол ажил                                                               |
+| 1. Бэлтгэл        | 12/14–12/15 (Да–Мя) | Санал, жагсаалт бэлэн болгох | Багцаа шийдэх, уутаа захиалах, 1 хуудас үнийн санал, reels зураг авалт |
+| 2. Эхний залгалт  | 12/15–12/17 (Мя–Пү) | Уулзалт товлох               | Хуучин салоноос эхэлж залгах, 12/16-наас шинэ салон, байгууллага       |
+| 3. Нээлт, уулзалт | 12/18–12/24 (Ба–Пү) | Захиалгын дийлэнхийг хаах    | Салон дээр очиж үзүүлэх, байгууллагад санал илгээж дахин залгах, зар   |
+| 4. Хаалт          | 12/25–12/31 (Ба–Пү) | Эргэлзэж буйг хаах, хүргэх   | Үлдсэн багцын тоо, сүүлчийн хүргэлт, Өвлийн өвгөний айлчлал            |
+| 5. Дараах үе      | 1/2–1/10 (Бя–Ня)    | Дахин захиалга               | Хэрэглээний зөвлөгөө, сэтгэгдэл, өөр салонд санал болгуулах            |
 
 Цагаан сар 2027 онд 2-р сарын 7-ны орчимд тохионо ([огнооны эх сурвалж](https://www.officeholidays.com/countries/mongolia/2027)). Албан ёсны хуанлигаар баталгаажуулаад, дараагийн кампанит ажлаа 1-р сарын 15-наас эхлүүлбэл энэ удаагийн худалдан авагчдад хамгийн түрүүнд хүрнэ.
 
@@ -67,25 +67,25 @@ Dec 14, 2026 · @Practical Digital
 
 Сошиалын үүрэг: залгахаас өмнө салоны эзэн таныг нэг удаа харсан байх. Facebook гол суваг, ижил reels-ийг Instagram, TikTok дээр давхар тавина. Эхлээд 20:00-д нийтэлж, page-ийн идэвхтэй цагаар засна. Story өдөр бүр 2–3: хүргэлт, салоны зураг, үлдсэн багцын тоо.
 
-|   |   |   |   |   |
-|---|---|---|---|---|
-|Өдөр|Хэлбэр|Хэнд|Агуулга|Гол үг|
-|12/16 Лх|Reels (teaser)|Бүгд|Салоны үүдэнд улаан уут. Бүтээгдэхүүн харагдахгүй|«Хамгийн сүүлд хэзээ ууттай бэлэг авсан бэ?»|
-|12/17 Пү|Пост + асуулга|Салон|Шинэ жилээр үйлчлүүлэгчдээ юу өгдөг вэ?|«Танай салон юу бэлдсэн бэ?»|
-|12/18 Ба|**Reels 1: Нээлт** + зурган пост|Салон|Салоны эзэн шүлэг уншаад уутаа авна. Постод багц, үнэ, хугацаа|«Үйлчлүүлэгчдээ ууттай бэлэг өг. УУТ гэж бичээрэй»|
-|12/19 Бя|Carousel|Бүгд|3 багц, дотор нь юу байгаа|«Аль багц нь танайх вэ?»|
-|12/20 Ня|**Reels 2: Уут задлах**|Салон|Салон уутыг нээж, зүйл бүрийг ойроос|«Салонд чинь ийм уут ирнэ»|
-|12/21 Да|**Reels 5: Хүний нөөцийн 12-р сар**|Байгууллага|Бэлэг хайж ядарсан ажилтныг Өвлийн өвгөн аварна|«30 хүний бэлэг, 1 мессеж»|
-|12/22 Мя|**Reels 3: Хэрэглээ**|Салон|Мастер бүтээгдэхүүнийг ажил дээрээ үзүүлнэ|«Нэг үйлчилгээнд ингэж хэрэглэнэ»|
-|12/23 Лх|Carousel|Байгууллага|Захиалах 3 алхам, хүргэх сүүлчийн өдөр|«Маргааш гэхэд захиалбал амжина»|
-|12/24 Пү|Сэтгэгдлийн пост|Салон|Захиалсан 2–3 салоны зураг, эзнийх нь үг|«Эдгээр салонд уут очлоо»|
-|12/25 Ба|**Reels 4: Гэнэтийн хүргэлт**|Байгууллага|Өвлийн өвгөн оффист уут гардуулна|«Ажил дээр нь Өвлийн өвгөн иржээ»|
-|12/26 Бя|Story цуврал|Салон|Салонууд уутаа үйлчлүүлэгчдэдээ өгч байна|«Салоноо tag хийгээрэй»|
-|12/28 Да|Пост|Бүгд|Шинэ жилээс өмнөх сүүлчийн захиалгын цаг|«Маргааш амралт. Өнөөдөр захиалаарай»|
-|12/30 Лх|**Live 11:00**|Салон|Мастер бүтээгдэхүүнээ үзүүлж, асуултад хариулна|«Маргааш дуусна»|
-|12/31 Пү|Пост 10:00|Бүгд|Сүүлчийн өдөр, хамтарсан салонуудад талархал|«Өнөөдөр Өвлийн өвгөн явна»|
-|1/5 Мя|Carousel|Салон|Бүтээгдэхүүнээ зөв ашиглах заавар|«Мастеруудтайгаа хуваалцаарай»|
-|1/8 Ба|Жишээ пост|Салон|Нэг салоны 2 долоо хоногийн бодит туршлага|«Танай салон дараагийнх уу?»|
+| 12/18 Ба | **Reels 1: Нээлт** + зурган пост    | Салон       | Салоны эзэн шүлэг уншаад уутаа авна. Постод багц, үнэ, хугацаа | «Үйлчлүүлэгчдээ ууттай бэлэг өг. УУТ гэж бичээрэй» |
+| -------- | ----------------------------------- | ----------- | -------------------------------------------------------------- | -------------------------------------------------- |
+|          |                                     |             |                                                                |                                                    |
+| Өдөр     | Хэлбэр                              | Хэнд        | Агуулга                                                        | Гол үг                                             |
+| 12/16 Лх | Reels (teaser)                      | Бүгд        | Салоны үүдэнд улаан уут. Бүтээгдэхүүн харагдахгүй              | «Хамгийн сүүлд хэзээ ууттай бэлэг авсан бэ?»       |
+| 12/17 Пү | Пост + асуулга                      | Салон       | Шинэ жилээр үйлчлүүлэгчдээ юу өгдөг вэ?                        | «Танай салон юу бэлдсэн бэ?»                       |
+| 12/19 Бя | Carousel                            | Бүгд        | 3 багц, дотор нь юу байгаа                                     | «Аль багц нь танайх вэ?»                           |
+| 12/20 Ня | **Reels 2: Уут задлах**             | Салон       | Салон уутыг нээж, зүйл бүрийг ойроос                           | «Салонд чинь ийм уут ирнэ»                         |
+| 12/21 Да | **Reels 5: Хүний нөөцийн 12-р сар** | Байгууллага | Бэлэг хайж ядарсан ажилтныг Өвлийн өвгөн аварна                | «30 хүний бэлэг, 1 мессеж»                         |
+| 12/22 Мя | **Reels 3: Хэрэглээ**               | Салон       | Мастер бүтээгдэхүүнийг ажил дээрээ үзүүлнэ                     | «Нэг үйлчилгээнд ингэж хэрэглэнэ»                  |
+| 12/23 Лх | Carousel                            | Байгууллага | Захиалах 3 алхам, хүргэх сүүлчийн өдөр                         | «Маргааш гэхэд захиалбал амжина»                   |
+| 12/24 Пү | Сэтгэгдлийн пост                    | Салон       | Захиалсан 2–3 салоны зураг, эзнийх нь үг                       | «Эдгээр салонд уут очлоо»                          |
+| 12/25 Ба | **Reels 4: Гэнэтийн хүргэлт**       | Байгууллага | Өвлийн өвгөн оффист уут гардуулна                              | «Ажил дээр нь Өвлийн өвгөн иржээ»                  |
+| 12/26 Бя | Story цуврал                        | Салон       | Салонууд уутаа үйлчлүүлэгчдэдээ өгч байна                      | «Салоноо tag хийгээрэй»                            |
+| 12/28 Да | Пост                                | Бүгд        | Шинэ жилээс өмнөх сүүлчийн захиалгын цаг                       | «Маргааш амралт. Өнөөдөр захиалаарай»              |
+| 12/30 Лх | **Live 11:00**                      | Салон       | Мастер бүтээгдэхүүнээ үзүүлж, асуултад хариулна                | «Маргааш дуусна»                                   |
+| 12/31 Пү | Пост 10:00                          | Бүгд        | Сүүлчийн өдөр, хамтарсан салонуудад талархал                   | «Өнөөдөр Өвлийн өвгөн явна»                        |
+| 1/5 Мя   | Carousel                            | Салон       | Бүтээгдэхүүнээ зөв ашиглах заавар                              | «Мастеруудтайгаа хуваалцаарай»                     |
+| 1/8 Ба   | Жишээ пост                          | Салон       | Нэг салоны 2 долоо хоногийн бодит туршлага                     | «Танай салон дараагийнх уу?»                       |
 
 **«УУТ» гэж бичсэн хүнд** 10 минутын дотор чатаар үнийн саналын нэг хуудсыг өгнө. Дараа нь хоёр л зүйл асууна: салон эсвэл байгууллагын нэр, залгах утас. Тэр өдөртөө залгана.
 
@@ -132,7 +132,7 @@ Dec 14, 2026 · @Practical Digital
 
 ### Салон руу залгах үг
 
-> Сайн байна уу, [компани]-аас [нэр] байна. Танд 30 секунд байна уу?
+> Сайн байна уу, [компани]-аас [нэр] байна.
 > 
 > Бид шинэ жилээр [үндсэн бүтээгдэхүүн] авсан салонд үйлчлүүлэгчдэд нь өгөх ууттай бэлэг дагалдуулж байгаа.
 > 
@@ -252,3 +252,44 @@ Meta зарын зорилго нь салон, байгууллагын нэр,
 - Зарын төсөв, бэлэн багцын тоо хэд вэ?
 - Салонд хувааж төлөх нөхцөл өгөх үү?
 - Хэн залгах, хэн уулзалтад явах, хэн чатад хариулах вэ?
+  
+
+
+
+
+
+
+
+
+
+![[Pasted image 20261214100026.png]][BRAND NAME] | [COLOR]
+
+Act as a 3D Type Designer and CGI Artist working at the intersection of streetwear culture, Y2K aesthetics, and high-end digital sculpture. Your references: Nigo, Futura, Guccimaze, Soulwax art direction.
+
+---
+
+PHASE 1: TYPOGRAPHIC CONCEPT
+
+Render the word or logotype [BRAND NAME] as a fully 3D sculptural object — not a flat text with extrusion, but a living, inflated, organic type sculpture. Style: Wildstyle graffiti DNA fused with inflatable balloon morphology. Letters are not separate — they flow into each other as one continuous organic mass. Each letterform has: bulbous pneumatic body as if inflated under high pressure from within, stretching the surface taut. Aggressive spike extensions — sharp tapered protrusions erupting between and around letters, directional, asymmetric, energetic, some long and blade-like, others short and thorn-like. Wildstyle overlaps — letters partially occlude each other creating depth layers, classic graffiti ambiguity where readability fights with visual complexity. Organic connective tissue — negative spaces between letters filled with stretched membrane forms, like rubber pulled between two inflated surfaces.
+
+---
+
+PHASE 2: MATERIAL & SURFACE
+
+Single unified material across the entire sculpture — no color variation between letters. Material type: high-gloss latex / inflated rubber / soft silicone — the surface behaves like a balloon skin stretched to near-bursting point. Subsurface scattering: active — light penetrates slightly into the material, creating a translucent inner glow at thin edges and spike tips. Thinner areas read lighter, denser volumes read darker. Specular highlights: large, soft, slightly elongated — the kind you get on inflated latex, not hard plastic. Multiple secondary highlights in concave zones. Apply [COLOR] as the sole material color of the entire sculpture — this is non-negotiable. [COLOR] defines the pure midtone of the material. Highlights push toward the most luminous near-white version of [COLOR]. Shadow zones and deep crevices push toward the darkest most saturated version of [COLOR]. The entire chromatic range of the sculpture lives within the [COLOR] family — no hue deviation, no neutral grays.
+
+---
+
+PHASE 3: COMPOSITION & STAGING
+
+Background: pure white (#FFFFFF) — clinical studio isolation. Zero texture, zero gradient. Shadow: none, or absolute minimum contact shadow directly beneath the sculpture — the object appears to float slightly. Orientation: horizontal spread — the sculpture is wider than tall, expanding laterally. Spike elements breach the invisible bounding box on all sides — top spikes reach upward, side extensions push outward. Camera angle: straight-on frontal, slightly elevated 5 to 10° above center — reveals the full typographic mass while showing the 3D depth of overlapping elements. Depth of field: none — sharp from foreground spikes to background letter bodies, every detail in focus. Scale feel: monumental — as if the sculpture is 2 meters wide in physical space, photographed in a white infinity studio.
+
+---
+
+PHASE 4: TECH SPECS
+
+Render engine: Octane Render or Redshift — physically accurate subsurface scattering mandatory. Global illumination: large soft HDRI dome light, neutral white temperature 5500K. No directional shadows. No rim lights. No background elements. Ray tracing: on — for accurate specular and inter-reflection between letter surfaces. Anti-aliasing: maximum — edges must be razor-clean against white background. Output feel: this is a CGI product render, not AI art. Precision over expressionism. Aspect ratio: 1:1 square — centered composition with breathing room on all four sides.
+
+
+өнөөдөр орой reels цацаж шинэ жилийн урамшуулалаа зарлах. 
+багцуудаа ai хариулт дээр зургаар багц бэлэг гэдгийг тодорхой харуулах
