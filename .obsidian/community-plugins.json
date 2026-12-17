@@ -9,5 +9,7 @@
   "copilot",
   "quickadd",
   "obsidian-kanban",
-  "notebook-navigator"
+  "notebook-navigator",
+  "obsidian-tasks-plugin",
+  "templater-obsidian"
 ]
